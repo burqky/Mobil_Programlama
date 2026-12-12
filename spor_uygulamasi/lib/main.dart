@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'core/theme/app_theme.dart';
+import 'services/firebase_service.dart';
 import 'screens/splash_screen.dart';
 import 'screens/auth_screen.dart';
 import 'screens/main_navigation_screen.dart';
 import 'screens/catalog_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await FirebaseService.initialize();
   runApp(const SporUygulamasiApp());
 }
 

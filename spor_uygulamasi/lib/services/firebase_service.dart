@@ -1,0 +1,568 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+import '../data/app_state_data.dart';
+import '../firebase_options.dart';
+import '../models/assigned_exercise.dart';
+import '../models/body_measurement.dart';
+import '../models/catalog_exercise.dart';
+import '../models/diet_meal.dart';
+
+/// Ders Notları (Flutter_10_Hafta.pdf ve sayfa_gecis_veritabani.rar) ile birebir uyumlu
+/// Firebase Authentication + Cloud Firestore veritabanı katmanı.
+///
+/// Eğer `firebase_options.dart` içindeki anahtarlar henüz doldurulmamışsa uygulama
+/// otomatik olarak "Yerel Demo Modu"nda hatasız çalışmaya devam eder.
+class FirebaseService {
+  static bool isFirebaseActive = false;
+
+  static FirebaseAuth get _auth => FirebaseAuth.instance;
+  static FirebaseFirestore get _db => FirebaseFirestore.instance;
+
+  static String? get currentUid {
+    if (!isFirebaseActive) return null;
+    return _auth.currentUser?.uid;
+  }
+
+  static String get statusLabel {
+    if (isFirebaseActive) {
+      return 'Firebase Cloud Firestore (Bağlı)';
+    }
+    return 'Yerel Demo Modu (Firebase Hazır)';
+  }
+
+  // ===========================================================================
+  // 1. BAŞLATMA (10. Hafta PDF & sayfa_gecis_veritabani/main.dart)
+  // ===========================================================================
+  static Future<void> initialize() async {
+    if (!DefaultFirebaseOptions.isConfigured) {
+      isFirebaseActive = false;
+      debugPrint(
+        'Firebase anahtarları henüz girilmediği için Yerel Demo Modu aktif.',
+      );
+      return;
+    }
+
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      isFirebaseActive = true;
+
+      if (_auth.currentUser != null) {
+        await loadAllUserData();
+      }
+    } catch (e) {
+      debugPrint('Firebase başlatılamadı (Demo moda geçiliyor): $e');
+      isFirebaseActive = false;
+    }
+  }
+
+  static DocumentReference<Map<String, dynamic>> _userDoc(String uid) {
+    return _db.collection('kullanicilar').doc(uid);
+  }
+
+  // ===========================================================================
+  // 2. KİMLİK DOĞRULAMA (sayfa_gecis_veritabani/giris.dart & kayit.dart)
+  // ===========================================================================
+  static Future<String?> signIn({
+    required String email,
+    required String password,
+  }) async {
+    if (!isFirebaseActive) {
+      AppStateData.currentUserEmail = email;
+      return null;
+    }
+
+    try {
+      final UserCredential kimlik = await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      if (kimlik.user == null) {
+        return 'Kullanıcı oturumu açılamadı.';
+      }
+      await loadAllUserData();
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _turkceAuthHatasi(e.code);
+    } catch (e) {
+      debugPrint('Giriş hatası: $e');
+      return 'Giriş sırasında beklenmeyen bir hata oluştu.';
+    }
+  }
+
+  static Future<String?> register({
+    required String name,
+    required String username,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    if (!isFirebaseActive) {
+      AppStateData.currentUserName = name;
+      AppStateData.currentUserEmail = email;
+      return null;
+    }
+
+    try {
+      final UserCredential kimlik = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      final User? kullanici = kimlik.user;
+      if (kullanici == null) {
+        return 'Kayıt işlemi tamamlanamadı.';
+      }
+
+      AppStateData.currentUserName = name;
+      AppStateData.currentUserEmail = email;
+
+      // 10. Hafta PDF 3.3.8: doc(id).set({...}) ile kullanıcı profil dokümanı oluşturma
+      await _userDoc(kullanici.uid).set({
+        'adSoyad': name,
+        'kullaniciAdi': username,
+        'eposta': email,
+        'telefon': phone,
+        'bolgeler': List<String>.from(AppStateData.targetRegions),
+        'gunlukKaloriHedefi': AppStateData.dailyCalorieGoal,
+        'gunlukSuHedefi': AppStateData.dailyWaterGoal,
+        'suSayaci': Map<String, int>.from(AppStateData.waterGlassesByDay),
+        'olusturulmaTarihi': DateTime.now().millisecondsSinceEpoch,
+      });
+
+      await _seedInitialDataForNewUser(kullanici.uid);
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _turkceAuthHatasi(e.code);
+    } catch (e) {
+      debugPrint('Kayıt hatası: $e');
+      return 'Kayıt sırasında beklenmeyen bir hata oluştu.';
+    }
+  }
+
+  static Future<String?> resetPassword({required String email}) async {
+    if (!isFirebaseActive) {
+      return null;
+    }
+
+    try {
+      await _auth.sendPasswordResetEmail(email: email);
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _turkceAuthHatasi(e.code);
+    } catch (e) {
+      debugPrint('Şifre sıfırlama hatası: $e');
+      return 'Şifre sıfırlama e-postası gönderilemedi.';
+    }
+  }
+
+  static Future<String?> updatePassword({required String newPassword}) async {
+    if (!isFirebaseActive) {
+      return null;
+    }
+
+    try {
+      final User? user = _auth.currentUser;
+      if (user == null) {
+        return 'Aktif oturum bulunamadı.';
+      }
+      await user.updatePassword(newPassword);
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _turkceAuthHatasi(e.code);
+    } catch (e) {
+      debugPrint('Şifre güncelleme hatası: $e');
+      return 'Şifre güncellenemedi.';
+    }
+  }
+
+  static Future<void> signOut() async {
+    if (!isFirebaseActive) return;
+    try {
+      await _auth.signOut();
+    } catch (e) {
+      debugPrint('Çıkış hatası: $e');
+    }
+  }
+
+  static String _turkceAuthHatasi(String code) {
+    if (code == 'user-not-found') {
+      return 'Bu e-posta adresine kayıtlı kullanıcı bulunamadı.';
+    } else if (code == 'wrong-password' || code == 'invalid-credential') {
+      return 'E-posta veya şifre hatalı.';
+    } else if (code == 'email-already-in-use') {
+      return 'Bu e-posta adresi zaten kullanımda.';
+    } else if (code == 'weak-password') {
+      return 'Şifre en az 6 karakter olmalıdır.';
+    } else if (code == 'invalid-email') {
+      return 'Geçerli bir e-posta adresi giriniz.';
+    } else if (code == 'requires-recent-login') {
+      return 'Güvenlik gereği yeniden giriş yapmanız gerekiyor.';
+    }
+    return 'Kimlik doğrulama hatası ($code).';
+  }
+
+  // ===========================================================================
+  // 3. VERİ YÜKLEME VE İLK KURULUM (10. Hafta PDF 3.3.1, 3.3.2, 3.3.3)
+  // ===========================================================================
+  static Future<void> loadAllUserData() async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+
+    try {
+      final userRef = _userDoc(uid);
+
+      // Profil ve ayar dokümanını okuma (DocumentSnapshot)
+      final DocumentSnapshot<Map<String, dynamic>> profileSnap =
+          await userRef.get();
+      final Map<String, dynamic>? profileData = profileSnap.data();
+
+      if (profileData != null) {
+        final String? name = profileData['adSoyad'] as String?;
+        final String? email = profileData['eposta'] as String?;
+        if (name != null && name.isNotEmpty) {
+          AppStateData.currentUserName = name;
+        }
+        if (email != null && email.isNotEmpty) {
+          AppStateData.currentUserEmail = email;
+        }
+
+        final List<dynamic>? bolgeler = profileData['bolgeler'] as List<dynamic>?;
+        if (bolgeler != null && bolgeler.isNotEmpty) {
+          AppStateData.targetRegions
+            ..clear()
+            ..addAll(bolgeler.map((e) => e.toString()));
+        }
+
+        final int? kaloriHedefi =
+            (profileData['gunlukKaloriHedefi'] as num?)?.toInt();
+        if (kaloriHedefi != null && kaloriHedefi > 0) {
+          AppStateData.dailyCalorieGoal = kaloriHedefi;
+        }
+
+        final int? suHedefi = (profileData['gunlukSuHedefi'] as num?)?.toInt();
+        if (suHedefi != null && suHedefi > 0) {
+          AppStateData.dailyWaterGoal = suHedefi;
+        }
+
+        final Map<String, dynamic>? suMap =
+            profileData['suSayaci'] as Map<String, dynamic>?;
+        if (suMap != null) {
+          suMap.forEach((key, value) {
+            if (value is num) {
+              AppStateData.waterGlassesByDay[key] = value.toInt();
+            }
+          });
+        }
+      }
+
+      // Hareket Havuzu (QuerySnapshot)
+      final QuerySnapshot<Map<String, dynamic>> catalogSnap =
+          await userRef.collection('hareket_havuzu').get();
+      if (catalogSnap.docs.isNotEmpty) {
+        AppStateData.catalogExercises
+          ..clear()
+          ..addAll(
+            catalogSnap.docs.map(
+              (doc) => CatalogExercise.fromMap(doc.data(), docId: doc.id),
+            ),
+          );
+      }
+
+      // Haftalık / Günlük Antrenman Programı
+      final QuerySnapshot<Map<String, dynamic>> assignedSnap =
+          await userRef.collection('haftalik_program').get();
+      if (assignedSnap.docs.isNotEmpty) {
+        AppStateData.assignedExercises
+          ..clear()
+          ..addAll(
+            assignedSnap.docs.map(
+              (doc) => AssignedExercise.fromMap(doc.data(), docId: doc.id),
+            ),
+          );
+      }
+
+      // Vücut Ölçümleri (10. Hafta PDF 3.3.3: orderBy ile sıralama)
+      final QuerySnapshot<Map<String, dynamic>> measSnap = await userRef
+          .collection('vucut_olcumleri')
+          .orderBy('createdAtMs')
+          .get();
+      if (measSnap.docs.isNotEmpty) {
+        AppStateData.bodyMeasurements
+          ..clear()
+          ..addAll(
+            measSnap.docs.map(
+              (doc) => BodyMeasurement.fromMap(doc.data(), docId: doc.id),
+            ),
+          );
+      }
+
+      // Diyet Öğünleri
+      final QuerySnapshot<Map<String, dynamic>> dietSnap = await userRef
+          .collection('diyet_ogunleri')
+          .orderBy('createdAtMs')
+          .get();
+      if (dietSnap.docs.isNotEmpty) {
+        AppStateData.dietMeals
+          ..clear()
+          ..addAll(
+            dietSnap.docs.map(
+              (doc) => DietMeal.fromMap(doc.data(), docId: doc.id),
+            ),
+          );
+      }
+    } catch (e) {
+      debugPrint('Kullanıcı verileri Firestore\'dan okunurken hata: $e');
+    }
+  }
+
+  static Future<void> _seedInitialDataForNewUser(String uid) async {
+    try {
+      final userRef = _userDoc(uid);
+
+      for (final CatalogExercise ex in AppStateData.catalogExercises) {
+        await userRef.collection('hareket_havuzu').doc(ex.id).set(ex.toMap());
+      }
+      for (final AssignedExercise item in AppStateData.assignedExercises) {
+        await userRef
+            .collection('haftalik_program')
+            .doc(item.id)
+            .set(item.toMap());
+      }
+      for (final BodyMeasurement m in AppStateData.bodyMeasurements) {
+        await userRef.collection('vucut_olcumleri').doc(m.id).set(m.toMap());
+      }
+      for (final DietMeal meal in AppStateData.dietMeals) {
+        await userRef.collection('diyet_ogunleri').doc(meal.id).set(meal.toMap());
+      }
+    } catch (e) {
+      debugPrint('Başlangıç verileri yazılırken hata: $e');
+    }
+  }
+
+  // ===========================================================================
+  // 4. HAREKET HAVUZU VE BÖLGELER (Ekle / Güncelle / Sil)
+  // ===========================================================================
+  static Future<void> saveTargetRegions(List<String> regions) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid).set(
+        {'bolgeler': regions},
+        SetOptions(merge: true),
+      );
+    } catch (e) {
+      debugPrint('Bölgeler kaydedilemedi: $e');
+    }
+  }
+
+  static Future<void> addCatalogExercise(CatalogExercise exercise) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid)
+          .collection('hareket_havuzu')
+          .doc(exercise.id)
+          .set(exercise.toMap());
+    } catch (e) {
+      debugPrint('Katalog hareketi eklenemedi: $e');
+    }
+  }
+
+  static Future<void> updateCatalogExercise(CatalogExercise exercise) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid)
+          .collection('hareket_havuzu')
+          .doc(exercise.id)
+          .update(exercise.toMap());
+    } catch (e) {
+      debugPrint('Katalog hareketi güncellenemedi: $e');
+    }
+  }
+
+  static Future<void> deleteCatalogExercise(String exerciseId) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      final userRef = _userDoc(uid);
+      await userRef.collection('hareket_havuzu').doc(exerciseId).delete();
+
+      // 10. Hafta PDF 3.3.4: where() ile bağlı program kayıtlarını bulup silme
+      final QuerySnapshot<Map<String, dynamic>> linked = await userRef
+          .collection('haftalik_program')
+          .where('exercise.id', isEqualTo: exerciseId)
+          .get();
+      for (final doc in linked.docs) {
+        await doc.reference.delete();
+      }
+    } catch (e) {
+      debugPrint('Katalog hareketi silinemedi: $e');
+    }
+  }
+
+  // ===========================================================================
+  // 5. HAFTALIK VE GÜNLÜK ANTRENMAN PROGRAMI
+  // ===========================================================================
+  static Stream<QuerySnapshot<Map<String, dynamic>>>? assignedExercisesStream(
+    String day,
+  ) {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return null;
+    return _userDoc(uid)
+        .collection('haftalik_program')
+        .where('day', isEqualTo: day)
+        .snapshots();
+  }
+
+  static Future<void> addAssignedExercise(AssignedExercise item) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid)
+          .collection('haftalik_program')
+          .doc(item.id)
+          .set(item.toMap());
+    } catch (e) {
+      debugPrint('Program hareketi eklenemedi: $e');
+    }
+  }
+
+  static Future<void> updateAssignedExercise(AssignedExercise item) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid)
+          .collection('haftalik_program')
+          .doc(item.id)
+          .update(item.toMap());
+    } catch (e) {
+      debugPrint('Program hareketi güncellenemedi: $e');
+    }
+  }
+
+  static Future<void> deleteAssignedExercise(String itemId) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid)
+          .collection('haftalik_program')
+          .doc(itemId)
+          .delete();
+    } catch (e) {
+      debugPrint('Program hareketi silinemedi: $e');
+    }
+  }
+
+  // ===========================================================================
+  // 6. VÜCUT ÖLÇÜMLERİ
+  // ===========================================================================
+  static Stream<QuerySnapshot<Map<String, dynamic>>>? measurementsStream() {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return null;
+    return _userDoc(uid)
+        .collection('vucut_olcumleri')
+        .orderBy('createdAtMs')
+        .snapshots();
+  }
+
+  static Future<void> addBodyMeasurement(BodyMeasurement measurement) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid)
+          .collection('vucut_olcumleri')
+          .doc(measurement.id)
+          .set(measurement.toMap());
+    } catch (e) {
+      debugPrint('Vücut ölçümü eklenemedi: $e');
+    }
+  }
+
+  static Future<void> deleteBodyMeasurement(String measurementId) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid)
+          .collection('vucut_olcumleri')
+          .doc(measurementId)
+          .delete();
+    } catch (e) {
+      debugPrint('Vücut ölçümü silinemedi: $e');
+    }
+  }
+
+  // ===========================================================================
+  // 7. DİYET TAKİBİ (10. Hafta PDF 3.3.7: StreamBuilder için snapshots() dahil)
+  // ===========================================================================
+  static Stream<QuerySnapshot<Map<String, dynamic>>>? dietMealsStream(
+    String day,
+  ) {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return null;
+    return _userDoc(uid)
+        .collection('diyet_ogunleri')
+        .where('day', isEqualTo: day)
+        .snapshots();
+  }
+
+  static Future<void> addDietMeal(DietMeal meal) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid)
+          .collection('diyet_ogunleri')
+          .doc(meal.id)
+          .set(meal.toMap());
+    } catch (e) {
+      debugPrint('Öğün eklenemedi: $e');
+    }
+  }
+
+  static Future<void> updateDietMeal(DietMeal meal) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid)
+          .collection('diyet_ogunleri')
+          .doc(meal.id)
+          .update(meal.toMap());
+    } catch (e) {
+      debugPrint('Öğün güncellenemedi: $e');
+    }
+  }
+
+  static Future<void> deleteDietMeal(String mealId) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid).collection('diyet_ogunleri').doc(mealId).delete();
+    } catch (e) {
+      debugPrint('Öğün silinemedi: $e');
+    }
+  }
+
+  static Future<void> updateDietGoals({
+    required int dailyCalorieGoal,
+    required int dailyWaterGoal,
+    required Map<String, int> waterGlassesByDay,
+  }) async {
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+    try {
+      await _userDoc(uid).set(
+        {
+          'gunlukKaloriHedefi': dailyCalorieGoal,
+          'gunlukSuHedefi': dailyWaterGoal,
+          'suSayaci': waterGlassesByDay,
+        },
+        SetOptions(merge: true),
+      );
+    } catch (e) {
+      debugPrint('Diyet hedefleri güncellenemedi: $e');
+    }
+  }
+}
