@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firebase yerel yapılandırma dosyaları (public repoya gönderilmez)
+lib/firebase_options.dart
+android/app/google-services.json

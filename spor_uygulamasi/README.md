@@ -15,3 +15,9 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+
+## Firebase Kurulumu (Ekip Arkadaşları İçin)
+
+* `lib/firebase_options.dart` dosyası güvenlik ve temizlik amacıyla `.gitignore` içinde tutulur (GitHub'a gönderilmez).
+* Projeyi ilk kez indirdiğinizde `lib/firebase_options.example.dart` dosyasını `lib/firebase_options.dart` olarak kopyalayıp Firebase proje anahtarlarını girin (veya proje sahibinden aldığınız `firebase_options.dart` dosyasını `lib/` klasörüne yerleştirin).
+* Anahtarlar girilmezse uygulama hata vermeden otomatik olarak **Yerel Demo Modu**'nda çalışmaya devam eder.
