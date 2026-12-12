@@ -46,4 +46,32 @@ class AssignedExercise {
     currentValue = value;
     isCompleted = true;
   }
+
+  // Firestore'a Map<String, dynamic> olarak yazmak için (10. Hafta PDF)
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'exercise': exercise.toMap(),
+      'day': day,
+      'lastWeekValue': lastWeekValue,
+      'targetValue': targetValue,
+      'currentValue': currentValue,
+      'isCompleted': isCompleted,
+    };
+  }
+
+  // Firestore'dan okunan Map verisini AssignedExercise nesnesine dönüştürmek için
+  factory AssignedExercise.fromMap(Map<String, dynamic> map, {String? docId}) {
+    final Map<String, dynamic> exMap =
+        (map['exercise'] as Map<String, dynamic>?) ?? {};
+    return AssignedExercise(
+      id: (map['id'] as String?) ?? docId ?? '',
+      exercise: CatalogExercise.fromMap(exMap),
+      day: (map['day'] as String?) ?? 'Pazartesi',
+      lastWeekValue: (map['lastWeekValue'] as num?)?.toDouble() ?? 0.0,
+      targetValue: (map['targetValue'] as num?)?.toDouble() ?? 0.0,
+      currentValue: (map['currentValue'] as num?)?.toDouble(),
+      isCompleted: (map['isCompleted'] as bool?) ?? false,
+    );
+  }
 }

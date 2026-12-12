@@ -74,4 +74,30 @@ class CatalogExercise extends BaseExerciseItem {
       defaultTarget = value;
     }
   }
+
+  // Firestore'a Map<String, dynamic> olarak yazmak için (10. Hafta PDF)
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'name': name,
+      'region': region,
+      'sets': sets,
+      'isCardio': isCardio,
+      'defaultLastWeek': defaultLastWeek,
+      'defaultTarget': defaultTarget,
+    };
+  }
+
+  // Firestore'dan okunan Map verisini CatalogExercise nesnesine dönüştürmek için
+  factory CatalogExercise.fromMap(Map<String, dynamic> map, {String? docId}) {
+    return CatalogExercise(
+      id: (map['id'] as String?) ?? docId ?? '',
+      name: (map['name'] as String?) ?? '',
+      region: (map['region'] as String?) ?? '',
+      sets: (map['sets'] as String?) ?? '3 Set x 10 Tekrar',
+      isCardio: (map['isCardio'] as bool?) ?? false,
+      defaultLastWeek: (map['defaultLastWeek'] as num?)?.toDouble() ?? 0.0,
+      defaultTarget: (map['defaultTarget'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
 }
