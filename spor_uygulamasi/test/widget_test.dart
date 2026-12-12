@@ -2,8 +2,53 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spor_uygulamasi/data/app_state_data.dart';
 import 'package:spor_uygulamasi/main.dart';
+import 'package:spor_uygulamasi/models/user_fitness_profile.dart';
+import 'package:spor_uygulamasi/services/program_generator_service.dart';
 
 void main() {
+  test('ProgramGeneratorService bilimsel hesaplama ve bolunme testleri', () {
+    final maleGain = UserFitnessProfile(
+      gender: 'Erkek',
+      age: 22,
+      heightCm: 180,
+      weightKg: 75,
+      goal: 'Kas Kazanma',
+      level: 'Orta',
+      weeklyDays: 4,
+    );
+    final femaleCut = UserFitnessProfile(
+      gender: 'Kadın',
+      age: 24,
+      heightCm: 165,
+      weightKg: 68,
+      goal: 'Kilo Verme',
+      level: 'Başlangıç',
+      weeklyDays: 3,
+    );
+
+    final int calMaleGain = ProgramGeneratorService.calculateDailyCalories(
+      maleGain,
+    );
+    final int calFemaleCut = ProgramGeneratorService.calculateDailyCalories(
+      femaleCut,
+    );
+    expect(calMaleGain, greaterThan(calFemaleCut));
+    expect(ProgramGeneratorService.calculateDailyWaterGlasses(75), 10);
+
+    final plan4 = ProgramGeneratorService.generate(maleGain);
+    expect(plan4.splitName, 'Üst / Alt Vücut (4 Gün)');
+    expect(plan4.assignedExercises.isNotEmpty, isTrue);
+    expect(plan4.dietMeals.length, 28); // 7 gün x 4 öğün
+    expect(plan4.initialMeasurement.weight, 75);
+
+    final plan3 = ProgramGeneratorService.generate(femaleCut);
+    expect(plan3.splitName, 'Tam Vücut (3 Gün)');
+    expect(
+      plan3.assignedExercises.any((e) => e.exercise.isCardio),
+      isTrue,
+    );
+  });
+
   testWidgets('Uygulama acilis (Splash) ve giris ekrani testi', (
     WidgetTester tester,
   ) async {
@@ -34,6 +79,55 @@ void main() {
 
     // Ana ekranda Günün Programı sekmesinin açıldığını doğrula
     expect(find.text('Günün Programı'), findsOneWidget);
+  });
+
+  testWidgets('Yeni kayit sonrasi Kisisel Program Kurulumu testi', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SporUygulamasiApp());
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    // Kayıt Ol moduna geç
+    await tester.tap(find.text('Kayıt Ol'));
+    await tester.pumpAndSettle();
+
+    final regFields = find.byType(TextFormField);
+    await tester.enterText(regFields.at(0), 'Ayşe Demir');
+    await tester.enterText(regFields.at(1), 'aysedemir');
+    await tester.enterText(regFields.at(2), 'ayse@isparta.edu.tr');
+    await tester.enterText(regFields.at(3), '05551112233');
+    await tester.enterText(regFields.at(4), '123456');
+    await tester.enterText(regFields.at(5), '123456');
+
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Kayıt Ol'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Kayıt Ol'));
+    await tester.pumpAndSettle();
+
+    // Kişisel Program Kurulumu ekranının açıldığını doğrula
+    expect(find.text('Kişisel Program Kurulumu'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Kas Kazanma'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kas Kazanma'));
+    await tester.ensureVisible(find.text('4 Gün'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4 Gün'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Hesaplanan Plan Özeti'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hesaplanan Plan Özeti'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Programımı Oluştur'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Programımı Oluştur'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Günün Programı'), findsOneWidget);
+    expect(AppStateData.userProfile?.goal, 'Kas Kazanma');
+    expect(AppStateData.userProfile?.weeklyDays, 4);
   });
 
   testWidgets('Tum sekmeler, Hareket Havuzu ve diyaloglar hatasiz acilir', (
@@ -131,10 +225,11 @@ void main() {
     await tester.tap(find.text('İptal'));
     await tester.pumpAndSettle();
 
-    // Hesabım sekmesi, Veritabanı Durumu ve Şifre Değiştir diyaloğu
+    // Hesabım sekmesi, Veritabanı Durumu, Programı Yeniden Oluştur ve Şifre Değiştir diyaloğu
     await tester.tap(find.text('Hesabım').last);
     await tester.pumpAndSettle();
     expect(find.text('Veritabanı Durumu'), findsOneWidget);
+    expect(find.text('Programı Yeniden Oluştur'), findsOneWidget);
     expect(find.text('Şifre Değiştir'), findsOneWidget);
     expect(find.text('Çıkış Yap'), findsOneWidget);
 

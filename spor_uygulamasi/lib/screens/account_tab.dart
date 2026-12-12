@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
+import '../data/app_state_data.dart';
+import '../models/user_fitness_profile.dart';
 import '../services/firebase_service.dart';
+import 'onboarding_screen.dart';
 
 class AccountTab extends StatefulWidget {
   final String userName;
@@ -210,6 +213,21 @@ class _AccountTabState extends State<AccountTab> {
         ),
       );
       icerik.add(const SizedBox(height: 4));
+      final UserFitnessProfile? profile = AppStateData.userProfile;
+      if (profile != null) {
+        icerik.add(
+          Text(
+            '${profile.summaryText}\nVKİ: ${profile.bmi.toStringAsFixed(1)} (${profile.bmiCategory})',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.primary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        );
+        icerik.add(const SizedBox(height: 4));
+      }
       icerik.add(
         const Text(
           'Isparta Uygulamalı Bilimler Üniversitesi\nBilgisayar Mühendisliği',
@@ -272,6 +290,26 @@ class _AccountTabState extends State<AccountTab> {
                 ),
               ),
             ),
+          ),
+          const SizedBox(height: 8),
+
+          _menuListTileOlustur(
+            Icons.edit_calendar_outlined,
+            'Programı Yeniden Oluştur',
+            AppColors.primary,
+            () async {
+              final bool? updated = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      const OnboardingScreen(isReconfigure: true),
+                ),
+              );
+              if (updated == true && mounted) {
+                setState(() {});
+              }
+            },
+            okGoster: true,
           ),
           const SizedBox(height: 8),
 

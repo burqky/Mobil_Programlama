@@ -5,6 +5,7 @@ import 'screens/splash_screen.dart';
 import 'screens/auth_screen.dart';
 import 'screens/main_navigation_screen.dart';
 import 'screens/catalog_screen.dart';
+import 'screens/onboarding_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +26,7 @@ class SporUygulamasiApp extends StatelessWidget {
       routes: {
         '/': (context) => const SplashScreen(),
         '/auth': (context) => const AuthScreen(),
+        '/onboarding': (context) => const OnboardingScreen(),
         '/home': (context) => const MainNavigationScreen(),
         '/catalog': (context) => const CatalogScreen(),
       },

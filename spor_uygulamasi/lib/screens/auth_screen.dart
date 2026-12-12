@@ -4,6 +4,7 @@ import '../data/app_state_data.dart';
 import '../services/firebase_service.dart';
 import '../widgets/custom_text_field.dart';
 import 'main_navigation_screen.dart';
+import 'onboarding_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -105,6 +106,18 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     if (email.isNotEmpty) {
       AppStateData.currentUserEmail = email;
+    }
+
+    if (_mode == 1 ||
+        (FirebaseService.isFirebaseActive &&
+            !AppStateData.isOnboardingCompleted)) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const OnboardingScreen(),
+        ),
+      );
+      return;
     }
 
     // 10. Hafta PDF Syf 9-10: Navigator.push ve Constructor üzerinden veri aktarımı
@@ -403,8 +416,9 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 12),
 
                     // Alt geçiş bağlantısı
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           _mode == 0
