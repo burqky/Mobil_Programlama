@@ -69,70 +69,56 @@ class FirebaseService {
   // 2. KİMLİK DOĞRULAMA (sayfa_gecis_veritabani/giris.dart & kayit.dart)
   // ===========================================================================
   static String _normalizeUsername(String input) {
-    return input.trim().replaceAll('İ', 'i').toLowerCase();
+    return input
+        .trim()
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'ı')
+        .toLowerCase();
   }
 
-  static Future<QueryDocumentSnapshot<Map<String, dynamic>>?>
-      _findUserDocByUsername(String rawUsername) async {
-    final String trimmed = rawUsername.trim();
-    final String normalized = _normalizeUsername(trimmed);
-    if (normalized.isEmpty) return null;
-
-    final QuerySnapshot<Map<String, dynamic>> byNormalized = await _db
-        .collection('kullanicilar')
-        .where('kullaniciAdiKucuk', isEqualTo: normalized)
-        .limit(1)
-        .get();
-    if (byNormalized.docs.isNotEmpty) {
-      return byNormalized.docs.first;
-    }
-
-    // Eski hesaplarla geri uyumluluk (kullaniciAdiKucuk alani olmayan kayitlar)
-    final QuerySnapshot<Map<String, dynamic>> byExact = await _db
-        .collection('kullanicilar')
-        .where('kullaniciAdi', isEqualTo: trimmed)
-        .limit(1)
-        .get();
-    if (byExact.docs.isNotEmpty) {
-      return byExact.docs.first;
-    }
-
-    if (trimmed != normalized) {
-      final QuerySnapshot<Map<String, dynamic>> byLower = await _db
-          .collection('kullanicilar')
-          .where('kullaniciAdi', isEqualTo: normalized)
-          .limit(1)
-          .get();
-      if (byLower.docs.isNotEmpty) {
-        return byLower.docs.first;
-      }
-    }
-    return null;
+  static Future<DocumentSnapshot<Map<String, dynamic>>> _getUsernameLookupDoc(
+    String normalizedUsername,
+  ) {
+    return _db.collection('kullanici_adlari').doc(normalizedUsername).get();
   }
 
   static Future<String?> signIn({
     required String username,
     required String password,
   }) async {
-    final String trimmedUsername = username.trim();
+    final String trimmed = username.trim();
     if (!isFirebaseActive) {
-      AppStateData.currentUsername = trimmedUsername;
+      if (trimmed.contains('@')) {
+        AppStateData.currentUserEmail = trimmed;
+      } else {
+        AppStateData.currentUsername = trimmed;
+      }
       return null;
     }
 
     try {
-      final QueryDocumentSnapshot<Map<String, dynamic>>? userDoc =
-          await _findUserDocByUsername(trimmedUsername);
-      if (userDoc == null) {
-        return 'Bu kullanıcı adına kayıtlı hesap bulunamadı.';
-      }
-      final String? resolvedEmail = userDoc.data()['eposta'] as String?;
-      if (resolvedEmail == null || resolvedEmail.trim().isEmpty) {
-        return 'Bu kullanıcı adına bağlı e-posta bilgisi bulunamadı.';
+      String resolvedEmail;
+      if (trimmed.contains('@')) {
+        resolvedEmail = trimmed;
+      } else {
+        final String normalized = _normalizeUsername(trimmed);
+        if (normalized.isEmpty) {
+          return 'Lütfen geçerli bir kullanıcı adı giriniz.';
+        }
+        final DocumentSnapshot<Map<String, dynamic>> lookupSnap =
+            await _getUsernameLookupDoc(normalized);
+        if (!lookupSnap.exists) {
+          return 'Bu kullanıcı adına kayıtlı hesap bulunamadı.';
+        }
+        final String? emailFromLookup = lookupSnap.data()?['eposta'] as String?;
+        if (emailFromLookup == null || emailFromLookup.trim().isEmpty) {
+          return 'Bu kullanıcı adına bağlı e-posta bilgisi bulunamadı.';
+        }
+        resolvedEmail = emailFromLookup.trim();
       }
 
       final UserCredential kimlik = await _auth.signInWithEmailAndPassword(
-        email: resolvedEmail.trim(),
+        email: resolvedEmail,
         password: password,
       );
       if (kimlik.user == null) {
@@ -173,9 +159,9 @@ class FirebaseService {
     }
 
     try {
-      final QueryDocumentSnapshot<Map<String, dynamic>>? existing =
-          await _findUserDocByUsername(trimmedUsername);
-      if (existing != null) {
+      final DocumentSnapshot<Map<String, dynamic>> existing =
+          await _getUsernameLookupDoc(normalizedUsername);
+      if (existing.exists) {
         return 'Bu kullanıcı adı zaten kullanılıyor.';
       }
 
@@ -194,7 +180,7 @@ class FirebaseService {
       AppStateData.isOnboardingCompleted = false;
       AppStateData.userProfile = null;
 
-      // 10. Hafta PDF 3.3.8: doc(id).set({...}) ile kullanıcı profil dokümanı oluşturma
+      // 10. Hafta PDF 3.3.8: doc(id).set({...}) ile kullanıcı profil dokümanı ve kullanıcı adı indeksi oluşturma
       await _userDoc(kullanici.uid).set({
         'adSoyad': name,
         'kullaniciAdi': trimmedUsername,
@@ -207,6 +193,12 @@ class FirebaseService {
         'suSayaci': Map<String, int>.from(AppStateData.waterGlassesByDay),
         'kurulumTamamlandi': false,
         'olusturulmaTarihi': DateTime.now().millisecondsSinceEpoch,
+      });
+
+      await _db.collection('kullanici_adlari').doc(normalizedUsername).set({
+        'eposta': email,
+        'uid': kullanici.uid,
+        'kullaniciAdi': trimmedUsername,
       });
 
       await _seedCatalogForNewUser(kullanici.uid);
@@ -277,6 +269,7 @@ class FirebaseService {
     AppStateData.isOnboardingCompleted = true;
     if (!isFirebaseActive) return;
 
+    AppStateData.currentUsername = '';
     AppStateData.bodyMeasurements.clear();
     AppStateData.assignedExercises.clear();
     AppStateData.dietMeals.clear();
@@ -328,11 +321,27 @@ class FirebaseService {
         }
         if (username != null && username.isNotEmpty) {
           AppStateData.currentUsername = username;
-          if (profileData['kullaniciAdiKucuk'] == null) {
+          final String norm = _normalizeUsername(username);
+          if (profileData['kullaniciAdiKucuk'] != norm) {
             await userRef.set(
-              {'kullaniciAdiKucuk': _normalizeUsername(username)},
+              {'kullaniciAdiKucuk': norm},
               SetOptions(merge: true),
             );
+          }
+          if (email != null && email.isNotEmpty && norm.isNotEmpty) {
+            try {
+              final lookupRef = _db.collection('kullanici_adlari').doc(norm);
+              final lookupSnap = await lookupRef.get();
+              if (!lookupSnap.exists) {
+                await lookupRef.set({
+                  'eposta': email,
+                  'uid': uid,
+                  'kullaniciAdi': username,
+                });
+              }
+            } catch (e) {
+              debugPrint('Kullanıcı adı indeksi güncellenemedi: $e');
+            }
           }
         }
         if (email != null && email.isNotEmpty) {

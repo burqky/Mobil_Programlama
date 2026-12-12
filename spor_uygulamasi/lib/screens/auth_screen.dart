@@ -162,21 +162,28 @@ class _AuthScreenState extends State<AuthScreen> {
       elemanlar.add(const SizedBox(height: 12));
     }
 
-    // Giriş ve kayıt modlarında Kullanıcı Adı gösterilir
+    // Giriş modunda Kullanıcı Adı veya E-posta, kayıt modunda Kullanıcı Adı gösterilir
     if (_mode == 0 || _mode == 1) {
       elemanlar.add(
         CustomTextField(
           controller: _usernameController,
-          labelText: 'Kullanıcı Adı',
-          hintText: 'Kullanıcı adınız',
+          labelText: _mode == 0 ? 'Kullanıcı Adı veya E-posta' : 'Kullanıcı Adı',
+          hintText: _mode == 0
+              ? 'Kullanıcı adınız veya e-posta adresiniz'
+              : 'Kullanıcı adınız',
           prefixIcon: Icons.alternate_email,
           validator: (value) {
             final String text = value?.trim() ?? '';
             if (text.isEmpty) {
-              return 'Kullanıcı adı boş bırakılamaz.';
+              return _mode == 0
+                  ? 'Kullanıcı adı veya e-posta boş bırakılamaz.'
+                  : 'Kullanıcı adı boş bırakılamaz.';
             }
-            if (_mode == 1 && text.contains(' ')) {
-              return 'Kullanıcı adı boşluk içeremez.';
+            if (_mode == 1 &&
+                (text.contains(' ') ||
+                    text.contains('@') ||
+                    text.contains('/'))) {
+              return 'Kullanıcı adı boşluk, @ veya / içeremez.';
             }
             if (_mode == 1 && text.length < 3) {
               return 'Kullanıcı adı en az 3 karakter olmalıdır.';

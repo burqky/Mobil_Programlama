@@ -156,10 +156,13 @@ void main() {
     expect(Navigator.canPop(authCtx), isFalse);
 
     // Boş formda Giriş Yap'a basınca Form validator hatası görünür
-    expect(find.text('E-posta'), findsNothing);
+    expect(find.text('Kullanıcı Adı veya E-posta'), findsOneWidget);
     await tester.tap(find.text('Giriş Yap'));
     await tester.pumpAndSettle();
-    expect(find.text('Kullanıcı adı boş bırakılamaz.'), findsOneWidget);
+    expect(
+      find.text('Kullanıcı adı veya e-posta boş bırakılamaz.'),
+      findsOneWidget,
+    );
 
     // Geçerli kullanıcı adı ve şifre girerek giriş yap
     final loginFields = find.byType(TextFormField);
