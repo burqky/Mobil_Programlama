@@ -419,6 +419,7 @@ class _HareketFormDialogState extends State<HareketFormDialog> {
   late TextEditingController _lastWeekController;
   String _selectedRegion = '';
   bool _isCardio = false;
+  bool _unitExplicitlyChanged = false;
 
   @override
   void initState() {
@@ -548,6 +549,9 @@ class _HareketFormDialogState extends State<HareketFormDialog> {
       editingExercise.region = _selectedRegion;
       editingExercise.sets = setsText;
       editingExercise.isCardio = _isCardio;
+      if (_unitExplicitlyChanged) {
+        editingExercise.customUnit = null;
+      }
       editingExercise.updateDefaultTarget = targetVal;
       editingExercise.defaultLastWeek = lastWeekVal;
       FirebaseService.updateCatalogExercise(editingExercise);
@@ -680,6 +684,7 @@ class _HareketFormDialogState extends State<HareketFormDialog> {
                   onPressed: () {
                     setState(() {
                       _isCardio = false;
+                      _unitExplicitlyChanged = true;
                     });
                   },
                   child: Text(
@@ -697,6 +702,7 @@ class _HareketFormDialogState extends State<HareketFormDialog> {
                   onPressed: () {
                     setState(() {
                       _isCardio = true;
+                      _unitExplicitlyChanged = true;
                     });
                   },
                   child: Text(

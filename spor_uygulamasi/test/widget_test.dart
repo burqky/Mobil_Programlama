@@ -4,10 +4,11 @@ import 'package:spor_uygulamasi/data/app_state_data.dart';
 import 'package:spor_uygulamasi/main.dart';
 import 'package:spor_uygulamasi/models/user_fitness_profile.dart';
 import 'package:spor_uygulamasi/services/program_generator_service.dart';
+import 'package:spor_uygulamasi/widgets/measurement_line_chart.dart';
 
 void main() {
-  test('ProgramGeneratorService bilimsel hesaplama ve bolunme testleri', () {
-    final maleGain = UserFitnessProfile(
+  test('ProgramGeneratorService bilimsel hesaplama, Katch-McArdle ve bolunme testleri', () {
+    final maleNoFat = UserFitnessProfile(
       gender: 'Erkek',
       age: 22,
       heightCm: 180,
@@ -15,6 +16,18 @@ void main() {
       goal: 'Kas Kazanma',
       level: 'Orta',
       weeklyDays: 4,
+    );
+    final maleWithFat = UserFitnessProfile(
+      gender: 'Erkek',
+      age: 22,
+      heightCm: 180,
+      weightKg: 75,
+      goal: 'Kas Kazanma',
+      level: 'Orta',
+      weeklyDays: 4,
+      bodyFatPercent: 14.0,
+      waistCm: 80.0,
+      armCm: 37.5,
     );
     final femaleCut = UserFitnessProfile(
       gender: 'Kadın',
@@ -26,20 +39,39 @@ void main() {
       weeklyDays: 3,
     );
 
-    final int calMaleGain = ProgramGeneratorService.calculateDailyCalories(
-      maleGain,
+    expect(ProgramGeneratorService.usesKatchMcArdle(maleNoFat), isFalse);
+    expect(
+      ProgramGeneratorService.getFormulaLabel(maleNoFat),
+      'Mifflin-St Jeor',
+    );
+    expect(ProgramGeneratorService.usesKatchMcArdle(maleWithFat), isTrue);
+    expect(
+      ProgramGeneratorService.getFormulaLabel(maleWithFat),
+      'Katch-McArdle (Yağ oranı dahil)',
+    );
+
+    final int calMaleNoFat = ProgramGeneratorService.calculateDailyCalories(
+      maleNoFat,
+    );
+    final int calMaleWithFat = ProgramGeneratorService.calculateDailyCalories(
+      maleWithFat,
     );
     final int calFemaleCut = ProgramGeneratorService.calculateDailyCalories(
       femaleCut,
     );
-    expect(calMaleGain, greaterThan(calFemaleCut));
+    expect(calMaleNoFat, greaterThan(calFemaleCut));
+    expect(calMaleWithFat, isNot(equals(calMaleNoFat)));
     expect(ProgramGeneratorService.calculateDailyWaterGlasses(75), 10);
 
-    final plan4 = ProgramGeneratorService.generate(maleGain);
-    expect(plan4.splitName, 'Üst / Alt Vücut (4 Gün)');
-    expect(plan4.assignedExercises.isNotEmpty, isTrue);
-    expect(plan4.dietMeals.length, 28); // 7 gün x 4 öğün
-    expect(plan4.initialMeasurement.weight, 75);
+    final planWithFat = ProgramGeneratorService.generate(maleWithFat);
+    expect(planWithFat.formulaLabel, 'Katch-McArdle (Yağ oranı dahil)');
+    expect(planWithFat.splitName, 'Üst / Alt Vücut (4 Gün)');
+    expect(planWithFat.assignedExercises.isNotEmpty, isTrue);
+    expect(planWithFat.dietMeals.length, 28); // 7 gün x 4 öğün
+    expect(planWithFat.initialMeasurement.weight, 75);
+    expect(planWithFat.initialMeasurement.fatRatio, 14.0);
+    expect(planWithFat.initialMeasurement.waistCircumference, 80.0);
+    expect(planWithFat.initialMeasurement.armCircumference, 37.5);
 
     final plan3 = ProgramGeneratorService.generate(femaleCut);
     expect(plan3.splitName, 'Tam Vücut (3 Gün)');
@@ -49,7 +81,7 @@ void main() {
     );
   });
 
-  testWidgets('Uygulama acilis (Splash) ve giris ekrani testi', (
+  testWidgets('Uygulama acilis (Splash), geri yigini ve giris ekrani testi', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const SporUygulamasiApp());
@@ -61,9 +93,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2600));
     await tester.pumpAndSettle();
 
-    // Giriş ekranı başlığını ve butonunu doğrula
+    // Splash ekranının geri yığınından (back stack) çıkarıldığını doğrula
     expect(find.text('Hoş Geldiniz'), findsOneWidget);
-    expect(find.text('Giriş Yap'), findsOneWidget);
+    final BuildContext authCtx = tester.element(find.text('Hoş Geldiniz'));
+    expect(Navigator.canPop(authCtx), isFalse);
 
     // Boş formda Giriş Yap'a basınca Form validator hatası görünür
     await tester.tap(find.text('Giriş Yap'));
@@ -77,13 +110,18 @@ void main() {
     await tester.tap(find.text('Giriş Yap'));
     await tester.pumpAndSettle();
 
-    // Ana ekranda Günün Programı sekmesinin açıldığını doğrula
+    // Ana ekranda Günün Programı sekmesinin açıldığını ve geri tuşuyla Splash/Auth'a dönülemediğini doğrula
     expect(find.text('Günün Programı'), findsOneWidget);
+    final BuildContext homeCtx = tester.element(find.text('Günün Programı'));
+    expect(Navigator.canPop(homeCtx), isFalse);
   });
 
-  testWidgets('Yeni kayit sonrasi Kisisel Program Kurulumu testi', (
+  testWidgets('Yeni kayit sonrasi Kisisel Program Kurulumu ve opsiyonel olcumler testi', (
     WidgetTester tester,
   ) async {
+    AppStateData.bodyMeasurements.clear();
+    AppStateData.userProfile = null;
+
     await tester.pumpWidget(const SporUygulamasiApp());
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
@@ -108,6 +146,13 @@ void main() {
     // Kişisel Program Kurulumu ekranının açıldığını doğrula
     expect(find.text('Kişisel Program Kurulumu'), findsOneWidget);
 
+    // İsteğe bağlı Yağ (%) alanını gir ve Katch-McArdle formülüne geçtiğini doğrula
+    final fatField = find.widgetWithText(TextFormField, 'Yağ (%)');
+    await tester.ensureVisible(fatField);
+    await tester.pumpAndSettle();
+    await tester.enterText(fatField, '15');
+    await tester.pumpAndSettle();
+
     await tester.ensureVisible(find.text('Kas Kazanma'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Kas Kazanma'));
@@ -119,6 +164,10 @@ void main() {
     await tester.ensureVisible(find.text('Hesaplanan Plan Özeti'));
     await tester.pumpAndSettle();
     expect(find.text('Hesaplanan Plan Özeti'), findsOneWidget);
+    expect(
+      find.text('• Hesaplama Yöntemi: Katch-McArdle (Yağ oranı dahil)'),
+      findsOneWidget,
+    );
 
     await tester.ensureVisible(find.text('Programımı Oluştur'));
     await tester.pumpAndSettle();
@@ -128,11 +177,17 @@ void main() {
     expect(find.text('Günün Programı'), findsOneWidget);
     expect(AppStateData.userProfile?.goal, 'Kas Kazanma');
     expect(AppStateData.userProfile?.weeklyDays, 4);
+    expect(AppStateData.userProfile?.bodyFatPercent, 15.0);
+    expect(AppStateData.bodyMeasurements.length, 1);
+    expect(AppStateData.bodyMeasurements.first.fatRatio, 15.0);
   });
 
-  testWidgets('Tum sekmeler, Hareket Havuzu ve diyaloglar hatasiz acilir', (
+  testWidgets('Tum sekmeler, bos olcum durumu, cizgi grafik ve diyaloglar testi', (
     WidgetTester tester,
   ) async {
+    AppStateData.bodyMeasurements.clear();
+    AppStateData.userProfile = null;
+
     await tester.pumpWidget(const SporUygulamasiApp());
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
@@ -214,16 +269,73 @@ void main() {
     );
     expect(find.text('Izgara Somon'), findsOneWidget);
 
-    // Ölçümler sekmesi ve Yeni Ölçüm AlertDialog
+    // Ölçümler sekmesi: başlangıçta boş olduğunu (sahte veri olmadığını) doğrula
     await tester.tap(find.text('Ölçümler'));
     await tester.pumpAndSettle();
     expect(find.text('Güncel Ölçümlerim'), findsOneWidget);
+    expect(find.text('-'), findsNWidgets(4));
+    expect(find.text('Grafiği görmek için ilk ölçümünü ekle.'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.text('Henüz kayıtlı vücut ölçümü bulunmuyor.'),
+      150,
+      scrollable: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
+    expect(find.text('Henüz kayıtlı vücut ölçümü bulunmuyor.'), findsOneWidget);
+
+    // 1. Ölçümü ekle
+    await tester.scrollUntilVisible(
+      find.text('Yeni Ölçüm'),
+      -150,
+      scrollable: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Yeni Ölçüm'));
     await tester.pumpAndSettle();
-    expect(find.text('Yeni Ölçüm Ekle'), findsOneWidget);
-    await tester.tap(find.text('İptal'));
+    final mFields1 = find.byType(TextField);
+    await tester.enterText(mFields1.at(1), '82');
+    await tester.enterText(mFields1.at(2), '18');
+    await tester.enterText(mFields1.at(3), '36');
+    await tester.enterText(mFields1.at(4), '86');
+    await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
+
+    expect(find.text('82.0 kg'), findsOneWidget);
+    expect(
+      find.text('Değişim çizgisi için en az 2 ölçüm ekleyin'),
+      findsOneWidget,
+    );
+
+    // 2. Ölçümü ekle -> çizgi grafik ve trend (-1.5 kg) görünmeli
+    await tester.tap(find.text('Yeni Ölçüm'));
+    await tester.pumpAndSettle();
+    final mFields2 = find.byType(TextField);
+    await tester.enterText(mFields2.at(1), '80.5');
+    await tester.enterText(mFields2.at(2), '17.2');
+    await tester.enterText(mFields2.at(3), '36.5');
+    await tester.enterText(mFields2.at(4), '84.5');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MeasurementLineChart), findsOneWidget);
+    expect(find.text('-1.5 kg'), findsOneWidget);
+
+    // Ölçüm silme butonunu test et
+    await tester.scrollUntilVisible(
+      find.text('2. Ölçüm'),
+      150,
+      scrollable: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.delete_outline).first);
+    await tester.pumpAndSettle();
+    expect(AppStateData.bodyMeasurements.length, 1);
 
     // Hesabım sekmesi, Veritabanı Durumu, Programı Yeniden Oluştur ve Şifre Değiştir diyaloğu
     await tester.tap(find.text('Hesabım').last);
