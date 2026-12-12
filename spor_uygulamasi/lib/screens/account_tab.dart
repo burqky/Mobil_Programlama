@@ -20,7 +20,7 @@ class AccountTab extends StatefulWidget {
 }
 
 class _AccountTabState extends State<AccountTab> {
-  // Kullanıcı profil detaylarının (e-posta, üniversite/bölüm) tıklayınca açılıp kapanması
+  // Kullanıcı profil detaylarının (kullanıcı adı, e-posta, profil özeti) açılıp kapanması
   bool _showProfileDetails = false;
 
   void _showChangePasswordDialog() {
@@ -203,6 +203,19 @@ class _AccountTabState extends State<AccountTab> {
 
     if (_showProfileDetails) {
       icerik.add(const SizedBox(height: 6));
+      if (AppStateData.currentUsername.isNotEmpty) {
+        icerik.add(
+          Text(
+            '@${AppStateData.currentUsername}',
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.primary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        );
+        icerik.add(const SizedBox(height: 2));
+      }
       icerik.add(
         Text(
           widget.userEmail,
@@ -226,18 +239,7 @@ class _AccountTabState extends State<AccountTab> {
             ),
           ),
         );
-        icerik.add(const SizedBox(height: 4));
       }
-      icerik.add(
-        const Text(
-          'Isparta Uygulamalı Bilimler Üniversitesi\nBilgisayar Mühendisliği',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 12,
-            color: AppColors.textSecondary,
-          ),
-        ),
-      );
     }
 
     return icerik;
