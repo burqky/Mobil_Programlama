@@ -26,6 +26,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   late TextEditingController _ageController;
   late TextEditingController _heightController;
   late TextEditingController _weightController;
+  late TextEditingController _fatController;
+  late TextEditingController _waistController;
+  late TextEditingController _armController;
 
   String _gender = 'Erkek';
   String _goal = 'Form Koruma';
@@ -60,6 +63,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _weightController = TextEditingController(
       text: (existing?.weightKg ?? 75).toStringAsFixed(0),
     );
+    _fatController = TextEditingController(
+      text: existing?.bodyFatPercent != null
+          ? existing!.bodyFatPercent!.toStringAsFixed(1)
+          : '',
+    );
+    _waistController = TextEditingController(
+      text: existing?.waistCm != null
+          ? existing!.waistCm!.toStringAsFixed(1)
+          : '',
+    );
+    _armController = TextEditingController(
+      text: existing?.armCm != null
+          ? existing!.armCm!.toStringAsFixed(1)
+          : '',
+    );
   }
 
   @override
@@ -67,6 +85,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _ageController.dispose();
     _heightController.dispose();
     _weightController.dispose();
+    _fatController.dispose();
+    _waistController.dispose();
+    _armController.dispose();
     super.dispose();
   }
 
@@ -74,6 +95,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final int age = int.tryParse(_ageController.text.trim()) ?? 22;
     final double height = double.tryParse(_heightController.text.trim()) ?? 175.0;
     final double weight = double.tryParse(_weightController.text.trim()) ?? 75.0;
+    final double? fat = double.tryParse(_fatController.text.trim());
+    final double? waist = double.tryParse(_waistController.text.trim());
+    final double? arm = double.tryParse(_armController.text.trim());
 
     return UserFitnessProfile(
       gender: _gender,
@@ -83,6 +107,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       goal: _goal,
       level: _level,
       weeklyDays: _weeklyDays,
+      bodyFatPercent: (fat != null && fat >= 5 && fat <= 60) ? fat : null,
+      waistCm: (waist != null && waist >= 45 && waist <= 160) ? waist : null,
+      armCm: (arm != null && arm >= 18 && arm <= 65) ? arm : null,
     );
   }
 
@@ -132,8 +159,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _startWithEmptyPlan() async {
     setState(() => _isSaving = true);
-    final UserFitnessProfile profile = _buildProfileFromInputs();
-    await FirebaseService.applyEmptyPlan(profile: profile);
+    await FirebaseService.applyEmptyPlan();
 
     if (!mounted) return;
     setState(() => _isSaving = false);
@@ -352,6 +378,94 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Ölçümler (İsteğe Bağlı — Girilirse hesaplamaya katılır)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _fatController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(
+                                labelText: 'Yağ (%)',
+                                hintText: 'Örn: 18',
+                                border: OutlineInputBorder(),
+                              ),
+                              validator: (val) {
+                                final String txt = val?.trim() ?? '';
+                                if (txt.isEmpty) return null;
+                                final double? v = double.tryParse(txt);
+                                if (v == null || v < 5 || v > 60) {
+                                  return '5-60';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _waistController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(
+                                labelText: 'Bel (cm)',
+                                hintText: 'Örn: 84',
+                                border: OutlineInputBorder(),
+                              ),
+                              validator: (val) {
+                                final String txt = val?.trim() ?? '';
+                                if (txt.isEmpty) return null;
+                                final double? v = double.tryParse(txt);
+                                if (v == null || v < 45 || v > 160) {
+                                  return '45-160';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _armController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(
+                                labelText: 'Kol (cm)',
+                                hintText: 'Örn: 35',
+                                border: OutlineInputBorder(),
+                              ),
+                              validator: (val) {
+                                final String txt = val?.trim() ?? '';
+                                if (txt.isEmpty) return null;
+                                final double? v = double.tryParse(txt);
+                                if (v == null || v < 18 || v > 65) {
+                                  return '18-65';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -488,6 +602,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       '• Vücut Kitle İndeksi (VKİ): ${previewProfile.bmi.toStringAsFixed(1)} (${previewProfile.bmiCategory})',
                       style: const TextStyle(
                         fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '• Hesaplama Yöntemi: ${ProgramGeneratorService.getFormulaLabel(previewProfile)}',
+                      style: const TextStyle(
+                        fontSize: 12,
                         color: AppColors.textSecondary,
                       ),
                     ),

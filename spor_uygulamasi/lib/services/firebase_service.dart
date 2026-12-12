@@ -200,7 +200,13 @@ class FirebaseService {
   }
 
   static Future<void> signOut() async {
+    AppStateData.userProfile = null;
+    AppStateData.isOnboardingCompleted = true;
     if (!isFirebaseActive) return;
+
+    AppStateData.bodyMeasurements.clear();
+    AppStateData.assignedExercises.clear();
+    AppStateData.dietMeals.clear();
     try {
       await _auth.signOut();
     } catch (e) {
@@ -487,20 +493,7 @@ class FirebaseService {
 
     AppStateData.assignedExercises.clear();
     AppStateData.dietMeals.clear();
-
-    BodyMeasurement? initialMeasurement;
-    if (profile != null) {
-      initialMeasurement = BodyMeasurement.standard(
-        id: 'm_baslangic_${DateTime.now().millisecondsSinceEpoch}',
-        dateLabel: 'Başlangıç',
-        weight: profile.weightKg,
-      );
-      AppStateData.bodyMeasurements
-        ..clear()
-        ..add(initialMeasurement);
-    } else {
-      AppStateData.bodyMeasurements.clear();
-    }
+    AppStateData.bodyMeasurements.clear();
 
     final String? uid = currentUid;
     if (!isFirebaseActive || uid == null) return;
@@ -523,13 +516,6 @@ class FirebaseService {
       await _clearSubcollection(userRef, 'haftalik_program');
       await _clearSubcollection(userRef, 'diyet_ogunleri');
       await _clearSubcollection(userRef, 'vucut_olcumleri');
-
-      if (initialMeasurement != null) {
-        await userRef
-            .collection('vucut_olcumleri')
-            .doc(initialMeasurement.id)
-            .set(initialMeasurement.toMap());
-      }
     } catch (e) {
       debugPrint('Boş plan Firestore\'a yazılırken hata: $e');
     }

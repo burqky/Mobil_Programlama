@@ -8,6 +8,9 @@ class UserFitnessProfile {
   String goal; // 'Kilo Verme', 'Form Koruma', 'Kas Kazanma'
   String level; // 'Başlangıç', 'Orta', 'İleri'
   int weeklyDays; // 3, 4 veya 5
+  double? bodyFatPercent; // İsteğe bağlı yağ oranı (%)
+  double? waistCm; // İsteğe bağlı bel çevresi (cm)
+  double? armCm; // İsteğe bağlı kol çevresi (cm)
 
   UserFitnessProfile({
     required this.gender,
@@ -17,6 +20,9 @@ class UserFitnessProfile {
     required this.goal,
     required this.level,
     required this.weeklyDays,
+    this.bodyFatPercent,
+    this.waistCm,
+    this.armCm,
   });
 
   /// Vücut Kitle İndeksi (VKİ / BMI) hesaplar
@@ -53,6 +59,9 @@ class UserFitnessProfile {
       'goal': goal,
       'level': level,
       'weeklyDays': weeklyDays,
+      'bodyFatPercent': bodyFatPercent,
+      'waistCm': waistCm,
+      'armCm': armCm,
     };
   }
 
@@ -65,6 +74,9 @@ class UserFitnessProfile {
       goal: (map['goal'] as String?) ?? 'Form Koruma',
       level: (map['level'] as String?) ?? 'Başlangıç',
       weeklyDays: (map['weeklyDays'] as num?)?.toInt() ?? 3,
+      bodyFatPercent: (map['bodyFatPercent'] as num?)?.toDouble(),
+      waistCm: (map['waistCm'] as num?)?.toDouble(),
+      armCm: (map['armCm'] as num?)?.toDouble(),
     );
   }
 }

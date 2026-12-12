@@ -15,6 +15,7 @@ class GeneratedPlanResult {
   final double targetCarbs;
   final double targetFat;
   final String splitName;
+  final String formulaLabel;
   final Map<String, String> dayFocusMap;
   final List<AssignedExercise> assignedExercises;
   final List<DietMeal> dietMeals;
@@ -28,6 +29,7 @@ class GeneratedPlanResult {
     required this.targetCarbs,
     required this.targetFat,
     required this.splitName,
+    required this.formulaLabel,
     required this.dayFocusMap,
     required this.assignedExercises,
     required this.dietMeals,
@@ -36,13 +38,30 @@ class GeneratedPlanResult {
 }
 
 /// Yapay zeka API'sine bağımlı olmadan bilimsel spor fizyolojisi formülleriyle
-/// (Mifflin-St Jeor BMR + aktivite katsayısı + hedef kalori/makro dağılımı)
+/// (Yağ oranı girildiyse Katch-McArdle, girilmediyse Mifflin-St Jeor + Deurenberg)
 /// kişiye özel antrenman ve diyet programı üreten kural tabanlı servis.
 class ProgramGeneratorService {
-  /// Mifflin-St Jeor formülü ile Bazal Metabolizma Hızını (BMR - kcal) hesaplar.
-  /// Erkek: (10 * kilo) + (6.25 * boy) - (5 * yaş) + 5
-  /// Kadın: (10 * kilo) + (6.25 * boy) - (5 * yaş) - 161
+  static bool usesKatchMcArdle(UserFitnessProfile profile) {
+    final double? fat = profile.bodyFatPercent;
+    return fat != null && fat >= 5.0 && fat <= 60.0;
+  }
+
+  static String getFormulaLabel(UserFitnessProfile profile) {
+    if (usesKatchMcArdle(profile)) {
+      return 'Katch-McArdle (Yağ oranı dahil)';
+    }
+    return 'Mifflin-St Jeor';
+  }
+
+  /// Yağ oranı biliniyorsa Katch-McArdle (370 + 21.6 * Yağsız Kütle),
+  /// bilinmiyorsa Mifflin-St Jeor formülü ile Bazal Metabolizma Hızını (BMR - kcal) hesaplar.
   static double calculateBmr(UserFitnessProfile profile) {
+    if (usesKatchMcArdle(profile)) {
+      final double leanBodyMass =
+          profile.weightKg * (1.0 - (profile.bodyFatPercent! / 100.0));
+      return 370.0 + (21.6 * leanBodyMass);
+    }
+
     final double base =
         (10.0 * profile.weightKg) + (6.25 * profile.heightCm) - (5.0 * profile.age);
     if (profile.gender == 'Kadın') {
@@ -152,6 +171,7 @@ class ProgramGeneratorService {
       targetCarbs: targetCarbs,
       targetFat: targetFat,
       splitName: splitName,
+      formulaLabel: getFormulaLabel(profile),
       dayFocusMap: dayFocusMap,
       assignedExercises: assignedExercises,
       dietMeals: dietMeals,
@@ -514,28 +534,31 @@ class ProgramGeneratorService {
 
   static BodyMeasurement _buildInitialMeasurement(UserFitnessProfile profile) {
     final double bmi = profile.bmi;
-    double estFat = profile.gender == 'Kadın'
-        ? (bmi * 1.10 - 3.0)
-        : (bmi * 0.90 - 4.5);
-    if (estFat < 10.0) estFat = 10.0;
-    if (estFat > 38.0) estFat = 38.0;
+    final int sexFlag = profile.gender == 'Erkek' ? 1 : 0;
 
-    final double estArm = profile.gender == 'Kadın'
-        ? (25.0 + (profile.weightKg - 55.0) * 0.18)
-        : (31.0 + (profile.weightKg - 65.0) * 0.22);
+    // Deurenberg formülü: (1.20 * BMI) + (0.23 * yaş) - (10.8 * cinsiyet) - 5.4
+    double fatRatio = profile.bodyFatPercent ??
+        ((1.20 * bmi) + (0.23 * profile.age) - (10.8 * sexFlag) - 5.4);
+    fatRatio = fatRatio.clamp(8.0, 45.0);
 
-    final double estWaist = profile.gender == 'Kadın'
-        ? (66.0 + (bmi - 20.0) * 2.1)
-        : (76.0 + (bmi - 21.0) * 2.2);
+    final double armCm = profile.armCm ??
+        (profile.gender == 'Kadın'
+            ? (25.0 + (profile.weightKg - 55.0) * 0.18)
+            : (31.0 + (profile.weightKg - 65.0) * 0.22));
+
+    final double waistCm = profile.waistCm ??
+        (profile.gender == 'Kadın'
+            ? (66.0 + (bmi - 20.0) * 2.1)
+            : (76.0 + (bmi - 21.0) * 2.2));
 
     return BodyMeasurement(
       id: 'm_baslangic_${DateTime.now().millisecondsSinceEpoch}',
       dateLabel: 'Başlangıç',
       weight: profile.weightKg,
-      fatRatio: double.parse(estFat.toStringAsFixed(1)),
-      armCircumference: double.parse(estArm.clamp(22.0, 52.0).toStringAsFixed(1)),
+      fatRatio: double.parse(fatRatio.toStringAsFixed(1)),
+      armCircumference: double.parse(armCm.clamp(18.0, 65.0).toStringAsFixed(1)),
       waistCircumference: double.parse(
-        estWaist.clamp(58.0, 130.0).toStringAsFixed(1),
+        waistCm.clamp(45.0, 160.0).toStringAsFixed(1),
       ),
     );
   }

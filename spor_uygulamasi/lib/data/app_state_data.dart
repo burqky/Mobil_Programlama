@@ -403,44 +403,8 @@ class AppStateData {
     ),
   ];
 
-  static final List<BodyMeasurement> bodyMeasurements = [
-    BodyMeasurement(
-      id: 'm_1',
-      dateLabel: '1. Hafta',
-      weight: 82.5,
-      fatRatio: 18.5,
-      armCircumference: 36.0,
-      waistCircumference: 86.0,
-      createdAtMs: 1700000001000,
-    ),
-    BodyMeasurement(
-      id: 'm_2',
-      dateLabel: '2. Hafta',
-      weight: 81.2,
-      fatRatio: 17.8,
-      armCircumference: 36.5,
-      waistCircumference: 84.5,
-      createdAtMs: 1700000002000,
-    ),
-    BodyMeasurement(
-      id: 'm_3',
-      dateLabel: '3. Hafta',
-      weight: 80.0,
-      fatRatio: 16.9,
-      armCircumference: 37.2,
-      waistCircumference: 83.0,
-      createdAtMs: 1700000003000,
-    ),
-    BodyMeasurement(
-      id: 'm_4',
-      dateLabel: '4. Hafta',
-      weight: 78.8,
-      fatRatio: 15.8,
-      armCircumference: 38.0,
-      waistCircumference: 81.5,
-      createdAtMs: 1700000004000,
-    ),
-  ];
+  // Kullanıcı henüz ölçüm eklemediyse boş başlar (sahte başlangıç ölçümü gösterilmez)
+  static final List<BodyMeasurement> bodyMeasurements = [];
 
   // Diyet Takip Ekranı Sabitleri ve Başlangıç Verileri
   static const List<String> mealTypes = [

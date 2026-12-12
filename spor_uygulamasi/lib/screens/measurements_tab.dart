@@ -3,6 +3,7 @@ import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
 import '../models/body_measurement.dart';
 import '../services/firebase_service.dart';
+import '../widgets/measurement_line_chart.dart';
 import '../widgets/measurement_metric_card.dart';
 
 class MeasurementsTab extends StatefulWidget {
@@ -18,10 +19,11 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
   final List<String> _expandedMeasurementIds = [];
 
   void _showAddMeasurementDialog() {
-    final nextWeekNumber = AppStateData.bodyMeasurements.length + 1;
-    final dateController = TextEditingController(
-      text: '$nextWeekNumber. Hafta',
-    );
+    final measurements = AppStateData.bodyMeasurements;
+    final String defaultLabel = measurements.isEmpty
+        ? 'Başlangıç'
+        : '${measurements.length + 1}. Ölçüm';
+    final dateController = TextEditingController(text: defaultLabel);
     final weightController = TextEditingController();
     final fatController = TextEditingController();
     final armController = TextEditingController();
@@ -52,6 +54,13 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
               fat = double.parse(fatController.text.trim());
               arm = double.parse(armController.text.trim());
               waist = double.parse(waistController.text.trim());
+              if (weight <= 0 ||
+                  fat < 0 ||
+                  fat > 70 ||
+                  arm <= 0 ||
+                  waist <= 0) {
+                throw const FormatException('Geçersiz ölçüm aralığı');
+              }
             } on FormatException catch (e) {
               debugPrint('Ölçüm sayısal dönüşüm hatası: $e');
               final hataSnackBar = SnackBar(
@@ -78,7 +87,7 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
             final newMeasurement = BodyMeasurement(
               id: 'm_${DateTime.now().millisecondsSinceEpoch}',
               dateLabel: dateController.text.trim().isEmpty
-                  ? '$nextWeekNumber. Hafta'
+                  ? defaultLabel
                   : dateController.text.trim(),
               weight: weight,
               fatRatio: fat,
@@ -87,6 +96,7 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
             );
             setState(() {
               AppStateData.bodyMeasurements.add(newMeasurement);
+              AppStateData.userProfile?.weightKg = weight;
             });
             FirebaseService.addBodyMeasurement(newMeasurement);
             Navigator.pop(dialogContext);
@@ -198,83 +208,60 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
     return 'cm';
   }
 
-  // 1. Hafta PDF (for-in, if-else) & 3. Hafta PDF (Expanded flex, Container, BoxDecoration) ile sütun grafik oluşturma
-  List<Widget> _grafikSutunlariniOlustur(List<BodyMeasurement> measurements) {
-    double maxVal = 0;
-    for (BodyMeasurement item in measurements) {
-      final double current = _getMetricValue(item);
-      if (current > maxVal) {
-        maxVal = current;
+  void _deleteMeasurement(BodyMeasurement m) {
+    setState(() {
+      final int idx =
+          AppStateData.bodyMeasurements.indexWhere((item) => item.id == m.id);
+      if (idx != -1) {
+        AppStateData.bodyMeasurements.removeAt(idx);
       }
-    }
-
-    List<Widget> sutunlar = [];
-    for (BodyMeasurement m in measurements) {
-      final double val = _getMetricValue(m);
-      int barFlex = 20;
-      if (maxVal > 0) {
-        barFlex = ((val / maxVal) * 70).round();
-        if (barFlex < 15) {
-          barFlex = 15;
-        } else if (barFlex > 75) {
-          barFlex = 75;
-        }
+      final int expIdx = _expandedMeasurementIds.indexOf(m.id);
+      if (expIdx != -1) {
+        _expandedMeasurementIds.removeAt(expIdx);
       }
-      final int emptyFlex = 100 - barFlex;
+    });
+    FirebaseService.deleteBodyMeasurement(m.id);
 
-      sutunlar.add(
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Expanded(
-                  flex: emptyFlex,
-                  child: const SizedBox(),
-                ),
-                Text(
-                  val.toStringAsFixed(1),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Expanded(
-                  flex: barFlex,
-                  child: Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  m.dateLabel,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return sutunlar;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 2),
+        content: Text('${m.dateLabel} ölçümü silindi.'),
+        backgroundColor: AppColors.primary,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final measurements = AppStateData.bodyMeasurements;
-    final latest = measurements.isNotEmpty
-        ? measurements.last
-        : BodyMeasurement.standard(id: 'm_0', dateLabel: '-', weight: 75.0);
+    final BodyMeasurement? latest =
+        measurements.isNotEmpty ? measurements.last : null;
+
+    final List<double> metricValues = [];
+    final List<String> dateLabels = [];
+    for (final BodyMeasurement m in measurements) {
+      metricValues.add(_getMetricValue(m));
+      dateLabels.add(m.dateLabel);
+    }
+
+    String trendText = '';
+    Color trendColor = AppColors.textSecondary;
+    if (metricValues.length >= 2) {
+      final double diff = metricValues.last - metricValues.first;
+      final String sign = diff >= 0 ? '+' : '';
+      trendText = '$sign${diff.toStringAsFixed(1)} ${_getMetricUnit()}';
+      final bool isDownGoal =
+          _selectedMetric == 'Yağ Oranı' || _selectedMetric == 'Bel';
+      if (diff.abs() < 0.05) {
+        trendColor = AppColors.textSecondary;
+      } else if (isDownGoal) {
+        trendColor = diff < 0 ? AppColors.success : AppColors.error;
+      } else if (_selectedMetric == 'Kol') {
+        trendColor = diff > 0 ? AppColors.success : AppColors.error;
+      } else {
+        trendColor = AppColors.primary;
+      }
+    }
 
     // 1. Hafta PDF: Spread (...) yerine for-in ve add() ile liste elemanlarını oluşturma
     List<Widget> sayfaElemanlari = [];
@@ -305,52 +292,71 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
     );
     sayfaElemanlari.add(const SizedBox(height: 12));
 
-    // 6. Hafta PDF Syf 14-21: GridView.count (crossAxisCount: 2)
+    // Taşmayı önleyen esnek 2x2 metrik kart düzeni
     sayfaElemanlari.add(
-      SizedBox(
-        height: 195,
-        child: GridView.count(
-          crossAxisCount: 2,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          childAspectRatio: 1.9,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
-            MeasurementMetricCard(
-              title: 'Kilo',
-              value: '${latest.weight} kg',
-              icon: Icons.monitor_weight_outlined,
-              isSelected: _selectedMetric == 'Kilo',
-              onTap: () => setState(() => _selectedMetric = 'Kilo'),
-            ),
-            MeasurementMetricCard(
-              title: 'Yağ Oranı',
-              value: '%${latest.fatRatio}',
-              icon: Icons.percent_outlined,
-              isSelected: _selectedMetric == 'Yağ Oranı',
-              onTap: () => setState(() => _selectedMetric = 'Yağ Oranı'),
-            ),
-            MeasurementMetricCard(
-              title: 'Kol',
-              value: '${latest.armCircumference} cm',
-              icon: Icons.fitness_center_outlined,
-              isSelected: _selectedMetric == 'Kol',
-              onTap: () => setState(() => _selectedMetric = 'Kol'),
-            ),
-            MeasurementMetricCard(
-              title: 'Bel',
-              value: '${latest.waistCircumference} cm',
-              icon: Icons.straighten_outlined,
-              isSelected: _selectedMetric == 'Bel',
-              onTap: () => setState(() => _selectedMetric = 'Bel'),
-            ),
-          ],
-        ),
+      Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: MeasurementMetricCard(
+                  title: 'Kilo',
+                  value: latest != null
+                      ? '${latest.weight.toStringAsFixed(1)} kg'
+                      : '-',
+                  icon: Icons.monitor_weight_outlined,
+                  isSelected: _selectedMetric == 'Kilo',
+                  onTap: () => setState(() => _selectedMetric = 'Kilo'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: MeasurementMetricCard(
+                  title: 'Yağ Oranı',
+                  value: latest != null
+                      ? '%${latest.fatRatio.toStringAsFixed(1)}'
+                      : '-',
+                  icon: Icons.percent_outlined,
+                  isSelected: _selectedMetric == 'Yağ Oranı',
+                  onTap: () => setState(() => _selectedMetric = 'Yağ Oranı'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: MeasurementMetricCard(
+                  title: 'Kol',
+                  value: latest != null
+                      ? '${latest.armCircumference.toStringAsFixed(1)} cm'
+                      : '-',
+                  icon: Icons.fitness_center_outlined,
+                  isSelected: _selectedMetric == 'Kol',
+                  onTap: () => setState(() => _selectedMetric = 'Kol'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: MeasurementMetricCard(
+                  title: 'Bel',
+                  value: latest != null
+                      ? '${latest.waistCircumference.toStringAsFixed(1)} cm'
+                      : '-',
+                  icon: Icons.straighten_outlined,
+                  isSelected: _selectedMetric == 'Bel',
+                  onTap: () => setState(() => _selectedMetric = 'Bel'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
     sayfaElemanlari.add(const SizedBox(height: 16));
 
-    // Native Sütun Grafiği (Container + Row + Column + Expanded flex)
+    // Çizgi Grafiği Kartı (CustomPaint ile yerli çizgi grafik)
     sayfaElemanlari.add(
       Container(
         padding: const EdgeInsets.all(16),
@@ -362,21 +368,45 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '$_selectedMetric Değişim Grafiği (${_getMetricUnit()})',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                color: AppColors.textPrimary,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    '$_selectedMetric Değişim Grafiği (${_getMetricUnit()})',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                if (trendText.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      trendText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: trendColor,
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 160,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: _grafikSutunlariniOlustur(measurements),
-              ),
+            const SizedBox(height: 12),
+            MeasurementLineChart(
+              values: metricValues,
+              labels: dateLabels,
+              unit: _getMetricUnit(),
             ),
           ],
         ),
@@ -396,57 +426,84 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
     );
     sayfaElemanlari.add(const SizedBox(height: 8));
 
-    // 1. Hafta PDF Syf 41-42: measurements.reversed ile ters sırada listeleme
-    for (BodyMeasurement m in measurements.reversed) {
-      final int expandedIdx = _expandedMeasurementIds.indexOf(m.id);
-      final bool isExpanded = expandedIdx != -1;
-
+    if (measurements.isEmpty) {
       sayfaElemanlari.add(
-        Card(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            onTap: () {
-              setState(() {
-                if (isExpanded) {
-                  _expandedMeasurementIds.removeAt(expandedIdx);
-                } else {
-                  _expandedMeasurementIds.add(m.id);
-                }
-              });
-            },
-            leading: const Icon(
-              Icons.calendar_month_outlined,
-              color: AppColors.primary,
-            ),
-            title: Text(
-              m.dateLabel,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            subtitle: isExpanded
-                ? Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Kilo: ${m.weight} kg  •  Yağ: %${m.fatRatio}\nKol: ${m.armCircumference} cm  |  Bel: ${m.waistCircumference} cm',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  )
-                : null,
-            isThreeLine: isExpanded,
-            trailing: Icon(
-              isExpanded
-                  ? Icons.keyboard_arrow_up_rounded
-                  : Icons.keyboard_arrow_down_rounded,
-              color: AppColors.textSecondary,
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'Henüz kayıtlı vücut ölçümü bulunmuyor.',
+              style: TextStyle(color: AppColors.textSecondary),
             ),
           ),
         ),
       );
+    } else {
+      // 1. Hafta PDF Syf 41-42: measurements.reversed ile ters sırada listeleme
+      for (BodyMeasurement m in measurements.reversed) {
+        final int expandedIdx = _expandedMeasurementIds.indexOf(m.id);
+        final bool isExpanded = expandedIdx != -1;
+
+        sayfaElemanlari.add(
+          Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              onTap: () {
+                setState(() {
+                  if (isExpanded) {
+                    _expandedMeasurementIds.removeAt(expandedIdx);
+                  } else {
+                    _expandedMeasurementIds.add(m.id);
+                  }
+                });
+              },
+              leading: const Icon(
+                Icons.calendar_month_outlined,
+                color: AppColors.primary,
+              ),
+              title: Text(
+                m.dateLabel,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              subtitle: isExpanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Kilo: ${m.weight} kg  •  Yağ: %${m.fatRatio}\nKol: ${m.armCircumference} cm  |  Bel: ${m.waistCircumference} cm',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    )
+                  : null,
+              isThreeLine: isExpanded,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 20,
+                      color: AppColors.error,
+                    ),
+                    onPressed: () => _deleteMeasurement(m),
+                  ),
+                  Icon(
+                    isExpanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: AppColors.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
     }
 
     return Padding(
