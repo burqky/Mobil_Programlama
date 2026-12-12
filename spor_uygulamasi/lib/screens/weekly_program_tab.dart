@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
 import '../models/assigned_exercise.dart';
-import '../models/catalog_exercise.dart';
 import '../services/firebase_service.dart';
 import '../widgets/day_selector_bar.dart';
+import '../widgets/exercise_guide_sheet.dart';
+import 'catalog_screen.dart';
 
 class WeeklyProgramTab extends StatefulWidget {
   const WeeklyProgramTab({super.key});
@@ -15,80 +16,16 @@ class WeeklyProgramTab extends StatefulWidget {
 
 class _WeeklyProgramTabState extends State<WeeklyProgramTab> {
   String _selectedDay = AppStateData.weekDays.first;
-  // Tıklanarak detayları açılan hareketlerin ID listesi (1. Hafta PDF: List, indexOf, add, removeAt)
-  final List<String> _expandedExerciseIds = [];
 
-  // Havuzdan seçilen hareketi güne ekleme (5. Hafta PDF Syf 21-27: SimpleDialog & SimpleDialogOption)
-  void _showAddFromCatalogDialog() {
-    showDialog(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        List<Widget> secenekler = [];
-
-        // 1. Hafta PDF Syf 75: for-in döngüsü ile havuzdaki hareketleri SimpleDialogOption olarak ekleme
-        for (CatalogExercise ex in AppStateData.catalogExercises) {
-          secenekler.add(
-            SimpleDialogOption(
-              onPressed: () {
-                final newItem = AssignedExercise.fromCatalog(
-                  id: 'asg_${DateTime.now().millisecondsSinceEpoch}',
-                  exercise: ex,
-                  day: _selectedDay,
-                );
-                setState(() {
-                  AppStateData.assignedExercises.add(newItem);
-                });
-                FirebaseService.addAssignedExercise(newItem);
-                Navigator.pop(dialogContext);
-
-                final snackBar = SnackBar(
-                  duration: const Duration(seconds: 3),
-                  content: Text('${ex.name} $_selectedDay gününe eklendi.'),
-                  backgroundColor: AppColors.success,
-                  action: SnackBarAction(
-                    textColor: Colors.white,
-                    label: 'TAMAM',
-                    onPressed: () {},
-                  ),
-                );
-                ScaffoldMessenger.of(context).showSnackBar(snackBar);
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  ex.name,
-                  style: const TextStyle(fontWeight: FontWeight.w500),
-                ),
-              ),
-            ),
-          );
-        }
-
-        // 5. Hafta PDF Syf 26 (Uygulama-26): İptal seçeneği
-        secenekler.add(
-          SimpleDialogOption(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-            },
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                'İptal',
-                style: TextStyle(
-                  color: AppColors.error,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-        );
-
-        return SimpleDialog(
-          title: Text('$_selectedDay Gününe Ekle'),
-          children: secenekler,
-        );
-      },
+  Future<void> _openCatalogForDay() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CatalogScreen(targetDay: _selectedDay),
+      ),
     );
+    if (!mounted) return;
+    setState(() {});
   }
 
   // Hedef ağırlık/süre düzenleme penceresi (5. Hafta PDF Syf 19: AlertDialog kalıbı)
@@ -228,7 +165,7 @@ class _WeeklyProgramTabState extends State<WeeklyProgramTab> {
                     await Navigator.pushNamed(context, '/catalog');
                     setState(() {});
                   },
-                  child: const Text('Tüm Hareketlerim'),
+                  child: const Text('Hareket Havuzu'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -239,7 +176,7 @@ class _WeeklyProgramTabState extends State<WeeklyProgramTab> {
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  onPressed: _showAddFromCatalogDialog,
+                  onPressed: _openCatalogForDay,
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Güne Hareket Ekle'),
                 ),
@@ -262,22 +199,16 @@ class _WeeklyProgramTabState extends State<WeeklyProgramTab> {
                   itemCount: dayExercises.length,
                   itemBuilder: (context, index) {
                     final item = dayExercises[index];
-                    final int expandedIdx = _expandedExerciseIds.indexOf(
-                      item.id,
-                    );
-                    final bool isExpanded = expandedIdx != -1;
 
                     return Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
                         onTap: () {
-                          setState(() {
-                            if (isExpanded) {
-                              _expandedExerciseIds.removeAt(expandedIdx);
-                            } else {
-                              _expandedExerciseIds.add(item.id);
-                            }
-                          });
+                          ExerciseGuideSheet.show(
+                            context,
+                            exercise: item.exercise,
+                            assigned: item,
+                          );
                         },
                         leading: CircleAvatar(
                           radius: 16,
@@ -295,16 +226,6 @@ class _WeeklyProgramTabState extends State<WeeklyProgramTab> {
                           item.exercise.name,
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
-                        subtitle: isExpanded
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  '${item.exercise.region} • ${item.exercise.sets}\nGeçen: ${item.lastWeekValue.toStringAsFixed(0)} ${item.exercise.unitLabel}  |  Hedef: ${item.targetValue.toStringAsFixed(0)} ${item.exercise.unitLabel}',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              )
-                            : null,
-                        isThreeLine: isExpanded,
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
