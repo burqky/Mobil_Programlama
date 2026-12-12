@@ -16,6 +16,7 @@ class CatalogExercise extends BaseExerciseItem {
   bool isCardio = false;
   double defaultLastWeek = 0.0;
   double defaultTarget = 0.0;
+  String? customUnit;
 
   // İsimli parametreli yapıcı (2. Hafta PDF Syf 76)
   CatalogExercise({
@@ -26,6 +27,7 @@ class CatalogExercise extends BaseExerciseItem {
     required this.isCardio,
     required this.defaultLastWeek,
     required this.defaultTarget,
+    this.customUnit,
   });
 
   // İsimli Yapıcı - Named Constructor (2. Hafta PDF Syf 86-89)
@@ -63,9 +65,9 @@ class CatalogExercise extends BaseExerciseItem {
     return '${super.bilgiYazdir()} - $region ($sets)';
   }
 
-  // Getter: Kardiyo ise dakika (dk), ağırlık ise kilogram (kg) döndürür (2. Hafta PDF Syf 47-49)
+  // Getter: Özel birim (tekrar, sn) varsa onu, yoksa kardiyo için dk, ağırlık için kg döndürür
   String get unitLabel {
-    return isCardio ? 'dk' : 'kg';
+    return customUnit ?? (isCardio ? 'dk' : 'kg');
   }
 
   // Setter: Hedef değerin sıfırdan büyük olmasını kontrol eder (2. Hafta PDF Syf 47-49)
@@ -85,6 +87,7 @@ class CatalogExercise extends BaseExerciseItem {
       'isCardio': isCardio,
       'defaultLastWeek': defaultLastWeek,
       'defaultTarget': defaultTarget,
+      'customUnit': customUnit,
     };
   }
 
@@ -98,6 +101,7 @@ class CatalogExercise extends BaseExerciseItem {
       isCardio: (map['isCardio'] as bool?) ?? false,
       defaultLastWeek: (map['defaultLastWeek'] as num?)?.toDouble() ?? 0.0,
       defaultTarget: (map['defaultTarget'] as num?)?.toDouble() ?? 0.0,
+      customUnit: map['customUnit'] as String?,
     );
   }
 }
