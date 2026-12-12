@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spor_uygulamasi/data/app_state_data.dart';
 import 'package:spor_uygulamasi/main.dart';
+import 'package:spor_uygulamasi/models/body_measurement.dart';
 import 'package:spor_uygulamasi/models/food_item.dart';
 import 'package:spor_uygulamasi/models/user_fitness_profile.dart';
 import 'package:spor_uygulamasi/services/food_database_service.dart';
@@ -155,17 +156,19 @@ void main() {
     expect(Navigator.canPop(authCtx), isFalse);
 
     // Boş formda Giriş Yap'a basınca Form validator hatası görünür
+    expect(find.text('E-posta'), findsNothing);
     await tester.tap(find.text('Giriş Yap'));
     await tester.pumpAndSettle();
-    expect(find.text('E-posta alanı boş bırakılamaz.'), findsOneWidget);
+    expect(find.text('Kullanıcı adı boş bırakılamaz.'), findsOneWidget);
 
-    // Geçerli e-posta ve şifre girerek giriş yap
+    // Geçerli kullanıcı adı ve şifre girerek giriş yap
     final loginFields = find.byType(TextFormField);
-    await tester.enterText(loginFields.at(0), 'ahmet@isparta.edu.tr');
+    await tester.enterText(loginFields.at(0), 'ahmetyilmaz');
     await tester.enterText(loginFields.at(1), '123456');
     await tester.tap(find.text('Giriş Yap'));
     await tester.pumpAndSettle();
 
+    expect(AppStateData.currentUsername, 'ahmetyilmaz');
     // Ana ekranda Günün Programı sekmesinin açıldığını ve geri tuşuyla Splash/Auth'a dönülemediğini doğrula
     expect(find.text('Günün Programı'), findsOneWidget);
     final BuildContext homeCtx = tester.element(find.text('Günün Programı'));
@@ -249,7 +252,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final loginFields = find.byType(TextFormField);
-    await tester.enterText(loginFields.at(0), 'ahmet@isparta.edu.tr');
+    await tester.enterText(loginFields.at(0), 'ahmetyilmaz');
     await tester.enterText(loginFields.at(1), '123456');
     await tester.tap(find.text('Giriş Yap'));
     await tester.pumpAndSettle();
@@ -425,7 +428,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(AppStateData.bodyMeasurements.length, 1);
 
-    // Hesabım sekmesi, Veritabanı Durumu, Programı Yeniden Oluştur ve Şifre Değiştir diyaloğu
+    // Hesabım sekmesi, profil kartı, Veritabanı Durumu, Programı Yeniden Oluştur ve Şifre Değiştir diyaloğu
     await tester.tap(find.text('Hesabım').last);
     await tester.pumpAndSettle();
     expect(find.text('Veritabanı Durumu'), findsOneWidget);
@@ -433,6 +436,19 @@ void main() {
     expect(find.text('Şifre Değiştir'), findsOneWidget);
     expect(find.text('Çıkış Yap'), findsOneWidget);
 
+    await tester.tap(find.text(AppStateData.currentUserName));
+    await tester.pumpAndSettle();
+    expect(find.text('@ahmetyilmaz'), findsOneWidget);
+    expect(find.textContaining('Isparta Uygulamalı Bilimler'), findsNothing);
+    expect(find.textContaining('Bilgisayar Mühendisliği'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('Şifre Değiştir'),
+      150,
+      scrollable: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
     await tester.tap(find.text('Şifre Değiştir'));
     await tester.pumpAndSettle();
     expect(find.text('Mevcut Şifre'), findsOneWidget);
@@ -441,4 +457,169 @@ void main() {
     await tester.tap(find.text('İptal'));
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'Olcum siralamasi, program yeniden olusturmada 4. Olcum ve tekrar Baslangic engeli testi',
+    (WidgetTester tester) async {
+      expect(BodyMeasurement.nextDateLabel([]), 'Başlangıç');
+      expect(
+        BodyMeasurement.nextDateLabel([
+          BodyMeasurement(
+            id: 'm1',
+            dateLabel: 'Başlangıç',
+            weight: 80,
+            fatRatio: 18,
+            armCircumference: 35,
+            waistCircumference: 85,
+          ),
+          BodyMeasurement(
+            id: 'm2',
+            dateLabel: '2. Ölçüm',
+            weight: 79,
+            fatRatio: 17.5,
+            armCircumference: 35.2,
+            waistCircumference: 84,
+          ),
+          BodyMeasurement(
+            id: 'm3',
+            dateLabel: '3. Ölçüm',
+            weight: 78,
+            fatRatio: 17,
+            armCircumference: 35.5,
+            waistCircumference: 83,
+          ),
+        ]),
+        '4. Ölçüm',
+      );
+      expect(
+        BodyMeasurement.nextDateLabel([
+          BodyMeasurement(
+            id: 'm1',
+            dateLabel: 'Başlangıç',
+            weight: 80,
+            fatRatio: 18,
+            armCircumference: 35,
+            waistCircumference: 85,
+          ),
+          BodyMeasurement(
+            id: 'm3',
+            dateLabel: '3. Ölçüm',
+            weight: 78,
+            fatRatio: 17,
+            armCircumference: 35.5,
+            waistCircumference: 83,
+          ),
+        ]),
+        '4. Ölçüm',
+      );
+
+      AppStateData.bodyMeasurements
+        ..clear()
+        ..addAll([
+          BodyMeasurement(
+            id: 'm1',
+            dateLabel: 'Başlangıç',
+            weight: 82,
+            fatRatio: 19,
+            armCircumference: 35,
+            waistCircumference: 86,
+          ),
+          BodyMeasurement(
+            id: 'm2',
+            dateLabel: '2. Ölçüm',
+            weight: 81,
+            fatRatio: 18.5,
+            armCircumference: 35.5,
+            waistCircumference: 85,
+          ),
+          BodyMeasurement(
+            id: 'm3',
+            dateLabel: '3. Ölçüm',
+            weight: 80,
+            fatRatio: 18,
+            armCircumference: 36,
+            waistCircumference: 84,
+          ),
+        ]);
+      AppStateData.userProfile = UserFitnessProfile(
+        gender: 'Erkek',
+        age: 24,
+        heightCm: 178,
+        weightKg: 80,
+        goal: 'Form Koruma',
+        level: 'Orta',
+        weeklyDays: 4,
+      );
+
+      await tester.pumpWidget(const SporUygulamasiApp());
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      final loginFields = find.byType(TextFormField);
+      await tester.enterText(loginFields.at(0), 'ahmetyilmaz');
+      await tester.enterText(loginFields.at(1), '123456');
+      await tester.tap(find.text('Giriş Yap'));
+      await tester.pumpAndSettle();
+
+      // Hesabım -> Programı Yeniden Oluştur
+      await tester.tap(find.text('Hesabım').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Programı Yeniden Oluştur'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kişisel Program Kurulumu'), findsOneWidget);
+      final weightField = find.widgetWithText(TextFormField, 'Kilo (kg)');
+      await tester.enterText(weightField, '79');
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Programımı Oluştur'),
+        200,
+        scrollable: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Programımı Oluştur'));
+      await tester.pumpAndSettle();
+
+      expect(AppStateData.bodyMeasurements.length, 4);
+      expect(AppStateData.bodyMeasurements.last.dateLabel, '4. Ölçüm');
+      expect(
+        AppStateData.bodyMeasurements
+            .where((m) => BodyMeasurement.isInitialLabel(m.dateLabel))
+            .length,
+        1,
+      );
+
+      // Ölçümler sekmesinde varsayılan etiketin '5. Ölçüm' olduğunu ve tekrar 'Başlangıç' eklenemediğini doğrula
+      await tester.tap(find.text('Ölçümler'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Yeni Ölçüm'));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(TextField, '5. Ölçüm'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Dönem / Tarih'),
+        'Başlangıç',
+      );
+      await tester.enterText(find.widgetWithText(TextField, 'Kilo (kg)'), '78.5');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Bel Çevresi (cm)'),
+        '82',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Kol Çevresi (cm)'),
+        '36.5',
+      );
+      await tester.tap(find.text('Kaydet'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Başlangıç ölçümü yalnızca bir kez eklenebilir.'),
+        findsOneWidget,
+      );
+      expect(AppStateData.bodyMeasurements.length, 4);
+    },
+  );
 }
