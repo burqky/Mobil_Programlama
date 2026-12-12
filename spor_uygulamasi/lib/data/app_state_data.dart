@@ -52,7 +52,7 @@ class AppStateData {
     'Pazar': 'Dinlenme Günü',
   };
 
-  static final List<String> targetRegions = [
+  static const List<String> targetRegions = [
     'Göğüs',
     'Sırt',
     'Bacak',

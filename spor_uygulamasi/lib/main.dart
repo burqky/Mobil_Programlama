@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'core/theme/app_theme.dart';
+import 'services/exercise_database_service.dart';
 import 'services/firebase_service.dart';
 import 'screens/splash_screen.dart';
 import 'screens/auth_screen.dart';
@@ -9,6 +10,7 @@ import 'screens/onboarding_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ExerciseDatabaseService.loadExercises();
   await FirebaseService.initialize();
   runApp(const SporUygulamasiApp());
 }

@@ -6,9 +6,9 @@ import '../data/app_state_data.dart';
 import '../firebase_options.dart';
 import '../models/assigned_exercise.dart';
 import '../models/body_measurement.dart';
-import '../models/catalog_exercise.dart';
 import '../models/diet_meal.dart';
 import '../models/user_fitness_profile.dart';
+import 'exercise_database_service.dart';
 import 'program_generator_service.dart';
 
 /// Ders Notları (Flutter_10_Hafta.pdf ve sayfa_gecis_veritabani.rar) ile birebir uyumlu
@@ -200,8 +200,6 @@ class FirebaseService {
         'uid': kullanici.uid,
         'kullaniciAdi': trimmedUsername,
       });
-
-      await _seedCatalogForNewUser(kullanici.uid);
       return null;
     } on FirebaseAuthException catch (e) {
       return _turkceAuthHatasi(e.code);
@@ -348,13 +346,6 @@ class FirebaseService {
           AppStateData.currentUserEmail = email;
         }
 
-        final List<dynamic>? bolgeler = profileData['bolgeler'] as List<dynamic>?;
-        if (bolgeler != null && bolgeler.isNotEmpty) {
-          AppStateData.targetRegions
-            ..clear()
-            ..addAll(bolgeler.map((e) => e.toString()));
-        }
-
         final int? kaloriHedefi =
             (profileData['gunlukKaloriHedefi'] as num?)?.toInt();
         if (kaloriHedefi != null && kaloriHedefi > 0) {
@@ -396,19 +387,6 @@ class FirebaseService {
         }
       }
 
-      // Hareket Havuzu (QuerySnapshot)
-      final QuerySnapshot<Map<String, dynamic>> catalogSnap =
-          await userRef.collection('hareket_havuzu').get();
-      if (catalogSnap.docs.isNotEmpty) {
-        AppStateData.catalogExercises
-          ..clear()
-          ..addAll(
-            catalogSnap.docs.map(
-              (doc) => CatalogExercise.fromMap(doc.data(), docId: doc.id),
-            ),
-          );
-      }
-
       // Haftalık / Günlük Antrenman Programı
       final QuerySnapshot<Map<String, dynamic>> assignedSnap =
           await userRef.collection('haftalik_program').get();
@@ -416,9 +394,13 @@ class FirebaseService {
         AppStateData.assignedExercises
           ..clear()
           ..addAll(
-            assignedSnap.docs.map(
-              (doc) => AssignedExercise.fromMap(doc.data(), docId: doc.id),
-            ),
+            assignedSnap.docs.map((doc) {
+              final AssignedExercise item =
+                  AssignedExercise.fromMap(doc.data(), docId: doc.id);
+              item.exercise =
+                  ExerciseDatabaseService.enrichExercise(item.exercise);
+              return item;
+            }),
           );
       }
 
@@ -453,23 +435,6 @@ class FirebaseService {
       }
     } catch (e) {
       debugPrint('Kullanıcı verileri Firestore\'dan okunurken hata: $e');
-    }
-  }
-
-  static Future<void> _seedCatalogForNewUser(String uid) async {
-    try {
-      final userRef = _userDoc(uid);
-      AppStateData.catalogExercises
-        ..clear()
-        ..addAll(AppStateData.defaultCatalogCopy());
-
-      final WriteBatch batch = _db.batch();
-      for (final CatalogExercise ex in AppStateData.catalogExercises) {
-        batch.set(userRef.collection('hareket_havuzu').doc(ex.id), ex.toMap());
-      }
-      await batch.commit();
-    } catch (e) {
-      debugPrint('Hareket havuzu başlangıç verileri yazılırken hata: $e');
     }
   }
 
@@ -631,69 +596,7 @@ class FirebaseService {
   }
 
   // ===========================================================================
-  // 4. HAREKET HAVUZU VE BÖLGELER (Ekle / Güncelle / Sil)
-  // ===========================================================================
-  static Future<void> saveTargetRegions(List<String> regions) async {
-    final String? uid = currentUid;
-    if (!isFirebaseActive || uid == null) return;
-    try {
-      await _userDoc(uid).set(
-        {'bolgeler': regions},
-        SetOptions(merge: true),
-      );
-    } catch (e) {
-      debugPrint('Bölgeler kaydedilemedi: $e');
-    }
-  }
-
-  static Future<void> addCatalogExercise(CatalogExercise exercise) async {
-    final String? uid = currentUid;
-    if (!isFirebaseActive || uid == null) return;
-    try {
-      await _userDoc(uid)
-          .collection('hareket_havuzu')
-          .doc(exercise.id)
-          .set(exercise.toMap());
-    } catch (e) {
-      debugPrint('Katalog hareketi eklenemedi: $e');
-    }
-  }
-
-  static Future<void> updateCatalogExercise(CatalogExercise exercise) async {
-    final String? uid = currentUid;
-    if (!isFirebaseActive || uid == null) return;
-    try {
-      await _userDoc(uid)
-          .collection('hareket_havuzu')
-          .doc(exercise.id)
-          .update(exercise.toMap());
-    } catch (e) {
-      debugPrint('Katalog hareketi güncellenemedi: $e');
-    }
-  }
-
-  static Future<void> deleteCatalogExercise(String exerciseId) async {
-    final String? uid = currentUid;
-    if (!isFirebaseActive || uid == null) return;
-    try {
-      final userRef = _userDoc(uid);
-      await userRef.collection('hareket_havuzu').doc(exerciseId).delete();
-
-      // 10. Hafta PDF 3.3.4: where() ile bağlı program kayıtlarını bulup silme
-      final QuerySnapshot<Map<String, dynamic>> linked = await userRef
-          .collection('haftalik_program')
-          .where('exercise.id', isEqualTo: exerciseId)
-          .get();
-      for (final doc in linked.docs) {
-        await doc.reference.delete();
-      }
-    } catch (e) {
-      debugPrint('Katalog hareketi silinemedi: $e');
-    }
-  }
-
-  // ===========================================================================
-  // 5. HAFTALIK VE GÜNLÜK ANTRENMAN PROGRAMI
+  // 4. HAFTALIK VE GÜNLÜK ANTRENMAN PROGRAMI
   // ===========================================================================
   static Stream<QuerySnapshot<Map<String, dynamic>>>? assignedExercisesStream(
     String day,

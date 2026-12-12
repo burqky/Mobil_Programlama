@@ -27,3 +27,4 @@ flutter:
   assets:
     - images/
     - assets/data/foods_tr.json
+    - assets/data/exercises_db.json

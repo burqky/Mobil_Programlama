@@ -17,6 +17,12 @@ class CatalogExercise extends BaseExerciseItem {
   double defaultLastWeek = 0.0;
   double defaultTarget = 0.0;
   String? customUnit;
+  String equipment = '';
+  String level = 'Orta';
+  List<String> primaryMuscles = const [];
+  List<String> secondaryMuscles = const [];
+  List<String> images = const [];
+  List<String> instructions = const [];
 
   // İsimli parametreli yapıcı (2. Hafta PDF Syf 76)
   CatalogExercise({
@@ -28,6 +34,12 @@ class CatalogExercise extends BaseExerciseItem {
     required this.defaultLastWeek,
     required this.defaultTarget,
     this.customUnit,
+    this.equipment = '',
+    this.level = 'Orta',
+    this.primaryMuscles = const [],
+    this.secondaryMuscles = const [],
+    this.images = const [],
+    this.instructions = const [],
   });
 
   // İsimli Yapıcı - Named Constructor (2. Hafta PDF Syf 86-89)
@@ -77,6 +89,20 @@ class CatalogExercise extends BaseExerciseItem {
     }
   }
 
+  static List<String> _stringListFromDynamic(dynamic raw) {
+    if (raw is List) {
+      final List<String> out = [];
+      for (final item in raw) {
+        final String text = item.toString().trim();
+        if (text.isNotEmpty) {
+          out.add(text);
+        }
+      }
+      return out;
+    }
+    return const [];
+  }
+
   // Firestore'a Map<String, dynamic> olarak yazmak için (10. Hafta PDF)
   Map<String, dynamic> toMap() {
     return {
@@ -88,7 +114,17 @@ class CatalogExercise extends BaseExerciseItem {
       'defaultLastWeek': defaultLastWeek,
       'defaultTarget': defaultTarget,
       'customUnit': customUnit,
+      'equipment': equipment,
+      'level': level,
+      'primaryMuscles': primaryMuscles,
+      'secondaryMuscles': secondaryMuscles,
+      'images': images,
+      'instructions': instructions,
     };
+  }
+
+  factory CatalogExercise.fromJson(Map<String, dynamic> json) {
+    return CatalogExercise.fromMap(json);
   }
 
   // Firestore'dan okunan Map verisini CatalogExercise nesnesine dönüştürmek için
@@ -102,6 +138,12 @@ class CatalogExercise extends BaseExerciseItem {
       defaultLastWeek: (map['defaultLastWeek'] as num?)?.toDouble() ?? 0.0,
       defaultTarget: (map['defaultTarget'] as num?)?.toDouble() ?? 0.0,
       customUnit: map['customUnit'] as String?,
+      equipment: (map['equipment'] as String?) ?? '',
+      level: (map['level'] as String?) ?? 'Orta',
+      primaryMuscles: _stringListFromDynamic(map['primaryMuscles']),
+      secondaryMuscles: _stringListFromDynamic(map['secondaryMuscles']),
+      images: _stringListFromDynamic(map['images']),
+      instructions: _stringListFromDynamic(map['instructions']),
     );
   }
 }
