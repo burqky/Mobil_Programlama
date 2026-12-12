@@ -46,6 +46,34 @@ class ProgramGeneratorService {
     return fat != null && fat >= 5.0 && fat <= 60.0;
   }
 
+  static bool usesRfmForFat(double? waistCm) {
+    return waistCm != null && waistCm >= 45.0 && waistCm <= 160.0;
+  }
+
+  /// RFM (Relative Fat Mass - Woolcott & Bergman, 2018) veya bel ölçüsü yoksa Deurenberg formülü ile
+  /// tahmini vücut yağ yüzdesini (%) hesaplar.
+  /// RFM Erkek: 64 - (20 * boy / bel)
+  /// RFM Kadın: 76 - (20 * boy / bel)
+  static double estimateBodyFatPercent({
+    required double weightKg,
+    required double heightCm,
+    required int age,
+    required String gender,
+    double? waistCm,
+  }) {
+    double fatRatio;
+    if (usesRfmForFat(waistCm) && heightCm >= 120.0) {
+      final double ratio = heightCm / waistCm!;
+      fatRatio = gender == 'Kadın' ? (76.0 - 20.0 * ratio) : (64.0 - 20.0 * ratio);
+    } else {
+      final double heightM = heightCm > 0 ? (heightCm / 100.0) : 1.75;
+      final double bmi = weightKg / (heightM * heightM);
+      final int sexFlag = gender == 'Erkek' ? 1 : 0;
+      fatRatio = (1.20 * bmi) + (0.23 * age) - (10.8 * sexFlag) - 5.4;
+    }
+    return double.parse(fatRatio.clamp(6.0, 50.0).toStringAsFixed(1));
+  }
+
   static String getFormulaLabel(UserFitnessProfile profile) {
     if (usesKatchMcArdle(profile)) {
       return 'Katch-McArdle (Yağ oranı dahil)';
@@ -534,12 +562,14 @@ class ProgramGeneratorService {
 
   static BodyMeasurement _buildInitialMeasurement(UserFitnessProfile profile) {
     final double bmi = profile.bmi;
-    final int sexFlag = profile.gender == 'Erkek' ? 1 : 0;
-
-    // Deurenberg formülü: (1.20 * BMI) + (0.23 * yaş) - (10.8 * cinsiyet) - 5.4
-    double fatRatio = profile.bodyFatPercent ??
-        ((1.20 * bmi) + (0.23 * profile.age) - (10.8 * sexFlag) - 5.4);
-    fatRatio = fatRatio.clamp(8.0, 45.0);
+    final double fatRatio = profile.bodyFatPercent ??
+        estimateBodyFatPercent(
+          weightKg: profile.weightKg,
+          heightCm: profile.heightCm,
+          age: profile.age,
+          gender: profile.gender,
+          waistCm: profile.waistCm,
+        );
 
     final double armCm = profile.armCm ??
         (profile.gender == 'Kadın'
@@ -555,7 +585,7 @@ class ProgramGeneratorService {
       id: 'm_baslangic_${DateTime.now().millisecondsSinceEpoch}',
       dateLabel: 'Başlangıç',
       weight: profile.weightKg,
-      fatRatio: double.parse(fatRatio.toStringAsFixed(1)),
+      fatRatio: double.parse(fatRatio.clamp(6.0, 50.0).toStringAsFixed(1)),
       armCircumference: double.parse(armCm.clamp(18.0, 65.0).toStringAsFixed(1)),
       waistCircumference: double.parse(
         waistCm.clamp(45.0, 160.0).toStringAsFixed(1),

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
 import '../models/body_measurement.dart';
+import '../models/user_fitness_profile.dart';
 import '../services/firebase_service.dart';
+import '../services/program_generator_service.dart';
 import '../widgets/measurement_line_chart.dart';
 import '../widgets/measurement_metric_card.dart';
 
@@ -19,172 +21,14 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
   final List<String> _expandedMeasurementIds = [];
 
   void _showAddMeasurementDialog() {
-    final measurements = AppStateData.bodyMeasurements;
-    final String defaultLabel = measurements.isEmpty
-        ? 'Başlangıç'
-        : '${measurements.length + 1}. Ölçüm';
-    final dateController = TextEditingController(text: defaultLabel);
-    final weightController = TextEditingController();
-    final fatController = TextEditingController();
-    final armController = TextEditingController();
-    final waistController = TextEditingController();
-
     showDialog(
       context: context,
       builder: (BuildContext dialogContext) {
-        Widget iptalButonu = TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('İptal'),
-        );
-
-        Widget kaydetButonu = ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-          ),
-          onPressed: () {
-            double weight = 0;
-            double fat = 0;
-            double arm = 0;
-            double waist = 0;
-
-            // 1. Hafta PDF Syf 95 & 2. Hafta PDF Syf 50-51: try - on FormatException catch - finally
-            try {
-              weight = double.parse(weightController.text.trim());
-              fat = double.parse(fatController.text.trim());
-              arm = double.parse(armController.text.trim());
-              waist = double.parse(waistController.text.trim());
-              if (weight <= 0 ||
-                  fat < 0 ||
-                  fat > 70 ||
-                  arm <= 0 ||
-                  waist <= 0) {
-                throw const FormatException('Geçersiz ölçüm aralığı');
-              }
-            } on FormatException catch (e) {
-              debugPrint('Ölçüm sayısal dönüşüm hatası: $e');
-              final hataSnackBar = SnackBar(
-                duration: const Duration(seconds: 3),
-                content: const Text(
-                  'Lütfen tüm ölçüm alanlarına geçerli bir sayı girin.',
-                ),
-                backgroundColor: Colors.red,
-                action: SnackBarAction(
-                  textColor: Colors.white,
-                  label: 'TAMAM',
-                  onPressed: () {},
-                ),
-              );
-              ScaffoldMessenger.of(context).showSnackBar(hataSnackBar);
-              return;
-            } catch (e) {
-              debugPrint('Beklenmeyen hata: $e');
-              return;
-            } finally {
-              debugPrint('Ölçüm doğrulama işlemi tamamlandı.');
-            }
-
-            final newMeasurement = BodyMeasurement(
-              id: 'm_${DateTime.now().millisecondsSinceEpoch}',
-              dateLabel: dateController.text.trim().isEmpty
-                  ? defaultLabel
-                  : dateController.text.trim(),
-              weight: weight,
-              fatRatio: fat,
-              armCircumference: arm,
-              waistCircumference: waist,
-            );
-            setState(() {
-              AppStateData.bodyMeasurements.add(newMeasurement);
-              AppStateData.userProfile?.weightKg = weight;
-            });
-            FirebaseService.addBodyMeasurement(newMeasurement);
-            Navigator.pop(dialogContext);
-
-            final snackBar = SnackBar(
-              duration: const Duration(seconds: 3),
-              content: const Text('Yeni vücut ölçümü kaydedildi.'),
-              backgroundColor: AppColors.success,
-              action: SnackBarAction(
-                textColor: Colors.white,
-                label: 'TAMAM',
-                onPressed: () {},
-              ),
-            );
-            ScaffoldMessenger.of(context).showSnackBar(snackBar);
+        return OlcumFormDialog(
+          onSaved: () {
+            setState(() {});
           },
-          child: const Text('Kaydet'),
         );
-
-        // 5. Hafta PDF Syf 19 & 6. Hafta PDF Syf 2: AlertDialog içinde ListView
-        AlertDialog alert = AlertDialog(
-          title: const Text(
-            'Yeni Ölçüm Ekle',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          content: SizedBox(
-            width: 300,
-            height: 310,
-            child: ListView(
-              children: [
-                TextField(
-                  controller: dateController,
-                  decoration: const InputDecoration(
-                    labelText: 'Dönem / Tarih',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: weightController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Kilo (kg)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: fatController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Yağ Oranı (%)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: armController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Kol Çevresi (cm)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: waistController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Bel Çevresi (cm)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [iptalButonu, kaydetButonu],
-        );
-
-        return alert;
       },
     );
   }
@@ -511,6 +355,290 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
       child: ListView(
         children: sayfaElemanlari,
       ),
+    );
+  }
+}
+
+/// 4. Hafta PDF Syf 24: RFM / Deurenberg ile yağ oranını otomatik hesaplayan yeni ölçüm formu
+class OlcumFormDialog extends StatefulWidget {
+  final Function onSaved;
+
+  const OlcumFormDialog({
+    super.key,
+    required this.onSaved,
+  });
+
+  @override
+  State<OlcumFormDialog> createState() => _OlcumFormDialogState();
+}
+
+class _OlcumFormDialogState extends State<OlcumFormDialog> {
+  late TextEditingController _dateController;
+  late TextEditingController _weightController;
+  late TextEditingController _waistController;
+  late TextEditingController _armController;
+  late TextEditingController _fatController;
+  late String _defaultLabel;
+
+  bool _fatManuallyEdited = false;
+  String _autoFatNote = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final measurements = AppStateData.bodyMeasurements;
+    _defaultLabel = measurements.isEmpty
+        ? 'Başlangıç'
+        : '${measurements.length + 1}. Ölçüm';
+    _dateController = TextEditingController(text: _defaultLabel);
+    _weightController = TextEditingController();
+    _waistController = TextEditingController();
+    _armController = TextEditingController();
+    _fatController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _dateController.dispose();
+    _weightController.dispose();
+    _waistController.dispose();
+    _armController.dispose();
+    _fatController.dispose();
+    super.dispose();
+  }
+
+  void _recalculateFatIfNeeded() {
+    if (_fatManuallyEdited) return;
+
+    final UserFitnessProfile? profile = AppStateData.userProfile;
+    final double heightCm = profile?.heightCm ?? 175.0;
+    final int age = profile?.age ?? 22;
+    final String gender = profile?.gender ?? 'Erkek';
+
+    final double? weight = double.tryParse(_weightController.text.trim());
+    final double? waist = double.tryParse(_waistController.text.trim());
+    final bool hasValidWaist = ProgramGeneratorService.usesRfmForFat(waist);
+    final bool hasValidWeight = weight != null && weight > 25 && weight <= 250;
+
+    if (!hasValidWaist && !hasValidWeight) {
+      setState(() {
+        _autoFatNote = '';
+      });
+      return;
+    }
+
+    final double effectiveWeight =
+        hasValidWeight ? weight : (profile?.weightKg ?? 75.0);
+    final double est = ProgramGeneratorService.estimateBodyFatPercent(
+      weightKg: effectiveWeight,
+      heightCm: heightCm,
+      age: age,
+      gender: gender,
+      waistCm: hasValidWaist ? waist : null,
+    );
+
+    setState(() {
+      _fatController.text = est.toStringAsFixed(1);
+      _autoFatNote = hasValidWaist
+          ? 'Bel ve boya göre otomatik hesaplandı (RFM)'
+          : 'Kilo ve boya göre tahmini hesaplandı (Deurenberg)';
+    });
+  }
+
+  void _kaydet() {
+    double weight = 0;
+    double waist = 0;
+    double arm = 0;
+    double fat = 0;
+
+    // 1. Hafta PDF Syf 95 & 2. Hafta PDF Syf 50-51: try - on FormatException catch - finally
+    try {
+      weight = double.parse(_weightController.text.trim());
+      waist = double.parse(_waistController.text.trim());
+      arm = double.parse(_armController.text.trim());
+      if (weight <= 0 || arm <= 0 || waist <= 0) {
+        throw const FormatException('Geçersiz ölçüm aralığı');
+      }
+
+      final String fatText = _fatController.text.trim();
+      if (fatText.isEmpty) {
+        final UserFitnessProfile? profile = AppStateData.userProfile;
+        fat = ProgramGeneratorService.estimateBodyFatPercent(
+          weightKg: weight,
+          heightCm: profile?.heightCm ?? 175.0,
+          age: profile?.age ?? 22,
+          gender: profile?.gender ?? 'Erkek',
+          waistCm: waist,
+        );
+      } else {
+        fat = double.parse(fatText);
+        if (fat < 5 || fat > 60) {
+          throw const FormatException('Yağ oranı 5-60 aralığında olmalıdır');
+        }
+      }
+    } on FormatException catch (e) {
+      debugPrint('Ölçüm sayısal dönüşüm hatası: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 3),
+          content: Text(
+            'Lütfen kilo, bel ve kol alanlarına geçerli bir sayı girin.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    } catch (e) {
+      debugPrint('Beklenmeyen hata: $e');
+      return;
+    } finally {
+      debugPrint('Ölçüm doğrulama işlemi tamamlandı.');
+    }
+
+    final newMeasurement = BodyMeasurement(
+      id: 'm_${DateTime.now().millisecondsSinceEpoch}',
+      dateLabel: _dateController.text.trim().isEmpty
+          ? _defaultLabel
+          : _dateController.text.trim(),
+      weight: weight,
+      fatRatio: fat,
+      armCircumference: arm,
+      waistCircumference: waist,
+    );
+
+    AppStateData.bodyMeasurements.add(newMeasurement);
+    final UserFitnessProfile? profile = AppStateData.userProfile;
+    if (profile != null) {
+      profile.weightKg = weight;
+      profile.waistCm = waist;
+      profile.armCm = arm;
+      profile.bodyFatPercent = fat;
+    }
+    FirebaseService.addBodyMeasurement(newMeasurement);
+
+    widget.onSaved();
+    Navigator.pop(context);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        duration: Duration(seconds: 3),
+        content: Text('Yeni vücut ölçümü kaydedildi.'),
+        backgroundColor: AppColors.success,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(
+        'Yeni Ölçüm Ekle',
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      ),
+      content: SizedBox(
+        width: 310,
+        height: 360,
+        child: ListView(
+          children: [
+            TextField(
+              controller: _dateController,
+              decoration: const InputDecoration(
+                labelText: 'Dönem / Tarih',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _weightController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) => _recalculateFatIfNeeded(),
+              decoration: const InputDecoration(
+                labelText: 'Kilo (kg)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _waistController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) => _recalculateFatIfNeeded(),
+              decoration: const InputDecoration(
+                labelText: 'Bel Çevresi (cm)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _armController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Kol Çevresi (cm)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _fatController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) {
+                setState(() {
+                  _fatManuallyEdited = true;
+                  _autoFatNote = '';
+                });
+              },
+              decoration: InputDecoration(
+                labelText: 'Yağ Oranı (%)',
+                hintText: 'Otomatik hesaplanır',
+                border: const OutlineInputBorder(),
+                suffixIcon: _fatManuallyEdited
+                    ? IconButton(
+                        tooltip: 'Otomatik Hesapla',
+                        icon: const Icon(Icons.auto_fix_high, size: 18),
+                        onPressed: () {
+                          _fatManuallyEdited = false;
+                          _recalculateFatIfNeeded();
+                        },
+                      )
+                    : null,
+              ),
+            ),
+            if (_autoFatNote.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  _autoFatNote,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('İptal'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _kaydet,
+          child: const Text('Kaydet'),
+        ),
+      ],
     );
   }
 }
