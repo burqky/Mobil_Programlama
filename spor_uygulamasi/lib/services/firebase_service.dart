@@ -158,19 +158,33 @@ class FirebaseService {
     }
   }
 
-  static Future<String?> updatePassword({required String newPassword}) async {
+  static Future<String?> updatePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
     if (!isFirebaseActive) {
+      if (currentPassword.isEmpty) {
+        return 'Lütfen mevcut şifrenizi giriniz.';
+      }
       return null;
     }
 
     try {
       final User? user = _auth.currentUser;
-      if (user == null) {
+      if (user == null || user.email == null) {
         return 'Aktif oturum bulunamadı.';
       }
+      final AuthCredential credential = EmailAuthProvider.credential(
+        email: user.email!,
+        password: currentPassword,
+      );
+      await user.reauthenticateWithCredential(credential);
       await user.updatePassword(newPassword);
       return null;
     } on FirebaseAuthException catch (e) {
+      if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
+        return 'Mevcut şifreniz hatalı.';
+      }
       return _turkceAuthHatasi(e.code);
     } catch (e) {
       debugPrint('Şifre güncelleme hatası: $e');

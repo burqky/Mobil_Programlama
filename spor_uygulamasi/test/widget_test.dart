@@ -20,7 +20,15 @@ void main() {
     expect(find.text('Hoş Geldiniz'), findsOneWidget);
     expect(find.text('Giriş Yap'), findsOneWidget);
 
-    // Giriş Yap butonuna tıkla
+    // Boş formda Giriş Yap'a basınca Form validator hatası görünür
+    await tester.tap(find.text('Giriş Yap'));
+    await tester.pumpAndSettle();
+    expect(find.text('E-posta alanı boş bırakılamaz.'), findsOneWidget);
+
+    // Geçerli e-posta ve şifre girerek giriş yap
+    final loginFields = find.byType(TextFormField);
+    await tester.enterText(loginFields.at(0), 'ahmet@isparta.edu.tr');
+    await tester.enterText(loginFields.at(1), '123456');
     await tester.tap(find.text('Giriş Yap'));
     await tester.pumpAndSettle();
 
@@ -35,6 +43,9 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
 
+    final loginFields = find.byType(TextFormField);
+    await tester.enterText(loginFields.at(0), 'ahmet@isparta.edu.tr');
+    await tester.enterText(loginFields.at(1), '123456');
     await tester.tap(find.text('Giriş Yap'));
     await tester.pumpAndSettle();
 
@@ -120,11 +131,19 @@ void main() {
     await tester.tap(find.text('İptal'));
     await tester.pumpAndSettle();
 
-    // Hesabım sekmesi ve Veritabanı Durumu kartı
+    // Hesabım sekmesi, Veritabanı Durumu ve Şifre Değiştir diyaloğu
     await tester.tap(find.text('Hesabım').last);
     await tester.pumpAndSettle();
     expect(find.text('Veritabanı Durumu'), findsOneWidget);
     expect(find.text('Şifre Değiştir'), findsOneWidget);
     expect(find.text('Çıkış Yap'), findsOneWidget);
+
+    await tester.tap(find.text('Şifre Değiştir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mevcut Şifre'), findsOneWidget);
+    expect(find.text('Yeni Şifre'), findsOneWidget);
+    expect(find.text('Yeni Şifre Tekrar'), findsOneWidget);
+    await tester.tap(find.text('İptal'));
+    await tester.pumpAndSettle();
   });
 }

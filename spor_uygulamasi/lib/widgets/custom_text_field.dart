@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Giriş ve Kayıt formlarında tekrar kullanılan metin alanı widget'ı (10. Hafta PDF Syf 10)
+/// Giriş ve Kayıt formlarında tekrar kullanılan metin alanı widget'ı (8. Hafta PDF TextFormField & 10. Hafta PDF)
 class CustomTextField extends StatelessWidget {
   final TextEditingController controller;
   final String labelText;
@@ -9,6 +9,7 @@ class CustomTextField extends StatelessWidget {
   final bool obscureText;
   final TextInputType keyboardType;
   final Widget? suffixIcon;
+  final String? Function(String?)? validator;
 
   const CustomTextField({
     super.key,
@@ -19,14 +20,16 @@ class CustomTextField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType = TextInputType.text,
     this.suffixIcon,
+    this.validator,
   });
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    return TextFormField(
       controller: controller,
       obscureText: obscureText,
       keyboardType: keyboardType,
+      validator: validator,
       decoration: InputDecoration(
         labelText: labelText,
         hintText: hintText,

@@ -23,6 +23,7 @@ class _AccountTabState extends State<AccountTab> {
   void _showChangePasswordDialog() {
     final currentPassController = TextEditingController();
     final newPassController = TextEditingController();
+    final confirmPassController = TextEditingController();
 
     showDialog(
       context: context,
@@ -38,12 +39,26 @@ class _AccountTabState extends State<AccountTab> {
             foregroundColor: Colors.white,
           ),
           onPressed: () async {
+            final String currentPass = currentPassController.text.trim();
             final String newPass = newPassController.text.trim();
-            if (newPass.length < 6) {
+            final String confirmPass = confirmPassController.text.trim();
+
+            String? validationError;
+            if (currentPass.isEmpty) {
+              validationError = 'Lütfen mevcut şifrenizi giriniz.';
+            } else if (newPass.length < 6) {
+              validationError = 'Yeni şifre en az 6 karakter olmalıdır.';
+            } else if (newPass != confirmPass) {
+              validationError = 'Yeni şifreler birbiriyle eşleşmiyor.';
+            } else if (newPass == currentPass) {
+              validationError = 'Yeni şifre mevcut şifreden farklı olmalıdır.';
+            }
+
+            if (validationError != null) {
               final hataSnackBar = SnackBar(
                 duration: const Duration(seconds: 3),
-                content: const Text('Yeni şifre en az 6 karakter olmalıdır.'),
-                backgroundColor: Colors.red,
+                content: Text(validationError),
+                backgroundColor: AppColors.error,
                 action: SnackBarAction(
                   textColor: Colors.white,
                   label: 'TAMAM',
@@ -55,6 +70,7 @@ class _AccountTabState extends State<AccountTab> {
             }
 
             final String? error = await FirebaseService.updatePassword(
+              currentPassword: currentPass,
               newPassword: newPass,
             );
             if (!dialogContext.mounted) return;
@@ -81,27 +97,38 @@ class _AccountTabState extends State<AccountTab> {
             'Şifre Değiştir',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: currentPassController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Mevcut Şifre',
-                  border: OutlineInputBorder(),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: currentPassController,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Mevcut Şifre',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: newPassController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Yeni Şifre',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newPassController,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Yeni Şifre',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmPassController,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Yeni Şifre Tekrar',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [iptalButonu, guncelleButonu],
         );

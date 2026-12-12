@@ -18,26 +18,16 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLoading = false;
   bool _hidePassword = true;
   bool _hideConfirmPassword = true;
+  // 8. Hafta PDF Syf 2.28 & sayfa_gecis_veritabani/giris.dart: GlobalKey<FormState>
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _nameController = TextEditingController(
-    text: 'Ahmet Yılmaz',
-  );
-  final TextEditingController _usernameController = TextEditingController(
-    text: 'ahmetyilmaz',
-  );
-  final TextEditingController _emailController = TextEditingController(
-    text: 'ahmet@isparta.edu.tr',
-  );
-  final TextEditingController _phoneController = TextEditingController(
-    text: '0555 123 45 67',
-  );
-  final TextEditingController _passwordController = TextEditingController(
-    text: '123456',
-  );
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _usernameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
-      TextEditingController(
-        text: '123456',
-      );
+      TextEditingController();
 
   @override
   void dispose() {
@@ -50,73 +40,17 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  // Giriş ve kayıt işlemi (2. Hafta PDF Syf 32: Future.delayed ile asenkron simülasyon)
+  // Giriş, kayıt ve şifre sıfırlama işlemi (8. Hafta PDF Form doğrulama + 10. Hafta PDF Firebase Auth)
   Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
     final name = _nameController.text.trim();
     final username = _usernameController.text.trim();
     final email = _emailController.text.trim();
     final phone = _phoneController.text.trim();
     final password = _passwordController.text.trim();
-    final confirmPassword = _confirmPasswordController.text.trim();
-
-    if (_mode == 0 && (email.isEmpty || password.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Lütfen e-posta ve şifre giriniz.'),
-          backgroundColor: AppColors.error,
-        ),
-      );
-      return;
-    }
-
-    if (_mode == 1) {
-      if (name.isEmpty ||
-          username.isEmpty ||
-          email.isEmpty ||
-          phone.isEmpty ||
-          password.isEmpty ||
-          confirmPassword.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Lütfen tüm kayıt alanlarını doldurunuz.'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-        return;
-      }
-
-      if (password.length < 6) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Şifre en az 6 karakter olmalıdır.'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-        return;
-      }
-
-      if (password != confirmPassword) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Şifreler birbiriyle eşleşmiyor.'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-        return;
-      }
-    }
-
-    if (_mode == 2) {
-      if (email.isEmpty || !email.contains('@')) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Lütfen geçerli bir e-posta adresi giriniz.'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-        return;
-      }
-    }
 
     setState(() => _isLoading = true);
     String? authError;
@@ -197,6 +131,12 @@ class _AuthScreenState extends State<AuthScreen> {
           labelText: 'İsim Soyisim',
           hintText: 'Adınız ve soyadınız',
           prefixIcon: Icons.person_outline,
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'İsim soyisim alanı boş bırakılamaz.';
+            }
+            return null;
+          },
         ),
       );
       elemanlar.add(const SizedBox(height: 12));
@@ -210,6 +150,25 @@ class _AuthScreenState extends State<AuthScreen> {
           labelText: 'Kullanıcı Adı',
           hintText: 'Kullanıcı adınız',
           prefixIcon: Icons.alternate_email,
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'Kullanıcı adı boş bırakılamaz.';
+            }
+            return null;
+          },
+        ),
+      );
+      elemanlar.add(const SizedBox(height: 12));
+    }
+
+    if (_mode == 2) {
+      elemanlar.add(
+        const Text(
+          'Kayıtlı e-posta adresinize şifre yenileme bağlantısı gönderilir.',
+          style: TextStyle(
+            fontSize: 13,
+            color: AppColors.textSecondary,
+          ),
         ),
       );
       elemanlar.add(const SizedBox(height: 12));
@@ -223,6 +182,16 @@ class _AuthScreenState extends State<AuthScreen> {
         hintText: 'ornek@mail.com',
         prefixIcon: Icons.email_outlined,
         keyboardType: TextInputType.emailAddress,
+        validator: (value) {
+          final String text = value?.trim() ?? '';
+          if (text.isEmpty) {
+            return 'E-posta alanı boş bırakılamaz.';
+          }
+          if (!(text.contains('@') && text.contains('.'))) {
+            return 'Geçerli bir e-posta adresi giriniz.';
+          }
+          return null;
+        },
       ),
     );
     elemanlar.add(const SizedBox(height: 12));
@@ -236,6 +205,12 @@ class _AuthScreenState extends State<AuthScreen> {
           hintText: '05XX XXX XX XX',
           prefixIcon: Icons.phone_outlined,
           keyboardType: TextInputType.phone,
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'Telefon alanı boş bırakılamaz.';
+            }
+            return null;
+          },
         ),
       );
       elemanlar.add(const SizedBox(height: 12));
@@ -246,9 +221,19 @@ class _AuthScreenState extends State<AuthScreen> {
         CustomTextField(
           controller: _passwordController,
           labelText: 'Şifre',
-          hintText: 'Şifrenizi girin',
+          hintText: 'En az 6 karakter',
           prefixIcon: Icons.lock_outline,
           obscureText: _hidePassword,
+          validator: (value) {
+            final String text = value?.trim() ?? '';
+            if (text.isEmpty) {
+              return 'Şifre alanı boş bırakılamaz.';
+            }
+            if (text.length < 6) {
+              return 'Şifre en az 6 karakter olmalıdır.';
+            }
+            return null;
+          },
           suffixIcon: IconButton(
             icon: Icon(
               _hidePassword
@@ -274,6 +259,16 @@ class _AuthScreenState extends State<AuthScreen> {
           hintText: 'Şifrenizi tekrar girin',
           prefixIcon: Icons.lock_outline,
           obscureText: _hideConfirmPassword,
+          validator: (value) {
+            final String text = value?.trim() ?? '';
+            if (text.isEmpty) {
+              return 'Şifre tekrar alanı boş bırakılamaz.';
+            }
+            if (text != _passwordController.text.trim()) {
+              return 'Şifreler birbiriyle eşleşmiyor.';
+            }
+            return null;
+          },
           suffixIcon: IconButton(
             icon: Icon(
               _hideConfirmPassword
@@ -296,7 +291,10 @@ class _AuthScreenState extends State<AuthScreen> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
-            onPressed: () => setState(() => _mode = 2),
+            onPressed: () => setState(() {
+              _formKey.currentState?.reset();
+              _mode = 2;
+            }),
             child: const Text(
               'Şifremi Unuttum',
               style: TextStyle(fontSize: 13),
@@ -321,7 +319,9 @@ class _AuthScreenState extends State<AuthScreen> {
               ? 'Lütfen bekleyin...'
               : (_mode == 0
                   ? 'Giriş Yap'
-                  : (_mode == 1 ? 'Kayıt Ol' : 'Şifreyi Güncelle')),
+                  : (_mode == 1
+                      ? 'Kayıt Ol'
+                      : 'Sıfırlama Bağlantısı Gönder')),
         ),
       ),
     );
@@ -387,13 +387,16 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    // Giriş formu kartı (5. Hafta PDF: Card)
+                    // Giriş formu kartı (5. Hafta PDF: Card & 8. Hafta PDF: Form)
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: _formElemanlariniOlustur(),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _formElemanlariniOlustur(),
+                          ),
                         ),
                       ),
                     ),
@@ -415,6 +418,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         TextButton(
                           onPressed: () {
                             setState(() {
+                              _formKey.currentState?.reset();
                               _mode = _mode == 0 ? 1 : 0;
                             });
                           },
