@@ -33,6 +33,49 @@ class BodyMeasurement {
     return '$dateLabel — ${weight.toStringAsFixed(1)} kg (%${fatRatio.toStringAsFixed(1)} Yağ)';
   }
 
+  static String _normalizeLabel(String input) {
+    return input
+        .trim()
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'ı')
+        .toLowerCase();
+  }
+
+  static bool isInitialLabel(String label) {
+    final String normalized = _normalizeLabel(label);
+    return normalized == 'başlangıç' ||
+        normalized == 'baslangic' ||
+        normalized == 'başlangıç ölçümü' ||
+        normalized == 'baslangic olcumu';
+  }
+
+  static bool hasInitialMeasurement(List<BodyMeasurement> existing) {
+    for (final BodyMeasurement m in existing) {
+      if (isInitialLabel(m.dateLabel)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static String nextDateLabel(List<BodyMeasurement> existing) {
+    if (existing.isEmpty) {
+      return 'Başlangıç';
+    }
+    int maxIndex = existing.length;
+    final RegExp numPattern = RegExp(r'^(\d+)\.\s*[ÖöOo]l[çc][üu]m$');
+    for (final BodyMeasurement m in existing) {
+      final RegExpMatch? match = numPattern.firstMatch(m.dateLabel.trim());
+      if (match != null) {
+        final int? parsed = int.tryParse(match.group(1)!);
+        if (parsed != null && parsed > maxIndex) {
+          maxIndex = parsed;
+        }
+      }
+    }
+    return '${maxIndex + 1}. Ölçüm';
+  }
+
   set updateWeight(double newWeight) {
     if (newWeight > 0) {
       weight = newWeight;

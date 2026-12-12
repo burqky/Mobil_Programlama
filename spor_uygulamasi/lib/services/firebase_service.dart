@@ -505,12 +505,29 @@ class FirebaseService {
       ..clear()
       ..addAll(plan.dietMeals);
 
-    if (replaceMeasurements || AppStateData.bodyMeasurements.isEmpty) {
+    final bool shouldReplace =
+        replaceMeasurements || AppStateData.bodyMeasurements.isEmpty;
+    late final BodyMeasurement measurementToSave;
+    if (shouldReplace) {
+      measurementToSave = plan.initialMeasurement;
       AppStateData.bodyMeasurements
         ..clear()
-        ..add(plan.initialMeasurement);
+        ..add(measurementToSave);
     } else {
-      AppStateData.bodyMeasurements.add(plan.initialMeasurement);
+      final String nextLabel =
+          BodyMeasurement.nextDateLabel(AppStateData.bodyMeasurements);
+      final bool needsRelabel =
+          BodyMeasurement.isInitialLabel(plan.initialMeasurement.dateLabel) ||
+              plan.initialMeasurement.dateLabel.trim().isEmpty;
+      measurementToSave = BodyMeasurement(
+        id: 'm_${DateTime.now().millisecondsSinceEpoch}',
+        dateLabel: needsRelabel ? nextLabel : plan.initialMeasurement.dateLabel,
+        weight: plan.initialMeasurement.weight,
+        fatRatio: plan.initialMeasurement.fatRatio,
+        armCircumference: plan.initialMeasurement.armCircumference,
+        waistCircumference: plan.initialMeasurement.waistCircumference,
+      );
+      AppStateData.bodyMeasurements.add(measurementToSave);
     }
 
     final String? uid = currentUid;
@@ -551,8 +568,8 @@ class FirebaseService {
         );
       }
       batch.set(
-        userRef.collection('vucut_olcumleri').doc(plan.initialMeasurement.id),
-        plan.initialMeasurement.toMap(),
+        userRef.collection('vucut_olcumleri').doc(measurementToSave.id),
+        measurementToSave.toMap(),
       );
       await batch.commit();
     } catch (e) {

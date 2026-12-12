@@ -386,10 +386,8 @@ class _OlcumFormDialogState extends State<OlcumFormDialog> {
   @override
   void initState() {
     super.initState();
-    final measurements = AppStateData.bodyMeasurements;
-    _defaultLabel = measurements.isEmpty
-        ? 'Başlangıç'
-        : '${measurements.length + 1}. Ölçüm';
+    _defaultLabel =
+        BodyMeasurement.nextDateLabel(AppStateData.bodyMeasurements);
     _dateController = TextEditingController(text: _defaultLabel);
     _weightController = TextEditingController();
     _waistController = TextEditingController();
@@ -495,11 +493,26 @@ class _OlcumFormDialogState extends State<OlcumFormDialog> {
       debugPrint('Ölçüm doğrulama işlemi tamamlandı.');
     }
 
+    final String effectiveLabel = _dateController.text.trim().isEmpty
+        ? _defaultLabel
+        : _dateController.text.trim();
+    if (BodyMeasurement.isInitialLabel(effectiveLabel) &&
+        BodyMeasurement.hasInitialMeasurement(AppStateData.bodyMeasurements)) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 3),
+            content: Text('Başlangıç ölçümü yalnızca bir kez eklenebilir.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      return;
+    }
+
     final newMeasurement = BodyMeasurement(
       id: 'm_${DateTime.now().millisecondsSinceEpoch}',
-      dateLabel: _dateController.text.trim().isEmpty
-          ? _defaultLabel
-          : _dateController.text.trim(),
+      dateLabel: effectiveLabel,
       weight: weight,
       fatRatio: fat,
       armCircumference: arm,

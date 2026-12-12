@@ -146,6 +146,7 @@ class ProgramGeneratorService {
   static GeneratedPlanResult generate(
     UserFitnessProfile profile, {
     List<CatalogExercise>? catalog,
+    String? measurementLabel,
   }) {
     final int dailyCalories = calculateDailyCalories(profile);
     final int dailyWater = calculateDailyWaterGlasses(profile.weightKg);
@@ -189,7 +190,10 @@ class ProgramGeneratorService {
       targetCarbs: targetCarbs,
       targetFat: targetFat,
     );
-    final BodyMeasurement initialMeasurement = _buildInitialMeasurement(profile);
+    final BodyMeasurement initialMeasurement = _buildInitialMeasurement(
+      profile,
+      dateLabel: measurementLabel ?? 'Başlangıç',
+    );
 
     return GeneratedPlanResult(
       profile: profile,
@@ -560,7 +564,17 @@ class ProgramGeneratorService {
     ];
   }
 
-  static BodyMeasurement _buildInitialMeasurement(UserFitnessProfile profile) {
+  static BodyMeasurement _buildInitialMeasurement(
+    UserFitnessProfile profile, {
+    String dateLabel = 'Başlangıç',
+  }) {
+    final String effectiveLabel =
+        dateLabel.trim().isEmpty ? 'Başlangıç' : dateLabel.trim();
+    final int nowMs = DateTime.now().millisecondsSinceEpoch;
+    final String id = BodyMeasurement.isInitialLabel(effectiveLabel)
+        ? 'm_baslangic_$nowMs'
+        : 'm_$nowMs';
+
     final double bmi = profile.bmi;
     final double fatRatio = profile.bodyFatPercent ??
         estimateBodyFatPercent(
@@ -582,8 +596,8 @@ class ProgramGeneratorService {
             : (76.0 + (bmi - 21.0) * 2.2));
 
     return BodyMeasurement(
-      id: 'm_baslangic_${DateTime.now().millisecondsSinceEpoch}',
-      dateLabel: 'Başlangıç',
+      id: id,
+      dateLabel: effectiveLabel,
       weight: profile.weightKg,
       fatRatio: double.parse(fatRatio.clamp(6.0, 50.0).toStringAsFixed(1)),
       armCircumference: double.parse(armCm.clamp(18.0, 65.0).toStringAsFixed(1)),

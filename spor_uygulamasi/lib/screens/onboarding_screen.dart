@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
+import '../models/body_measurement.dart';
 import '../models/user_fitness_profile.dart';
 import '../services/firebase_service.dart';
 import '../services/program_generator_service.dart';
@@ -120,12 +121,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     setState(() => _isSaving = true);
     final UserFitnessProfile profile = _buildProfileFromInputs();
-    final GeneratedPlanResult plan = ProgramGeneratorService.generate(profile);
+    final bool replaceMeasurements =
+        !widget.isReconfigure || AppStateData.bodyMeasurements.isEmpty;
+    final String measurementLabel = replaceMeasurements
+        ? 'Başlangıç'
+        : BodyMeasurement.nextDateLabel(AppStateData.bodyMeasurements);
+    final GeneratedPlanResult plan = ProgramGeneratorService.generate(
+      profile,
+      measurementLabel: measurementLabel,
+    );
 
     await FirebaseService.applyGeneratedPlan(
       plan,
-      replaceMeasurements: !widget.isReconfigure ||
-          AppStateData.bodyMeasurements.isEmpty,
+      replaceMeasurements: replaceMeasurements,
     );
 
     if (!mounted) return;
