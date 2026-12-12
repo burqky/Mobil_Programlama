@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spor_uygulamasi/data/app_state_data.dart';
 import 'package:spor_uygulamasi/main.dart';
+import 'package:spor_uygulamasi/models/food_item.dart';
 import 'package:spor_uygulamasi/models/user_fitness_profile.dart';
+import 'package:spor_uygulamasi/services/food_database_service.dart';
 import 'package:spor_uygulamasi/services/program_generator_service.dart';
 import 'package:spor_uygulamasi/widgets/measurement_line_chart.dart';
 
@@ -79,6 +81,60 @@ void main() {
       plan3.assignedExercises.any((e) => e.exercise.isCardio),
       isTrue,
     );
+
+    // RFM ve Deurenberg otomatik yağ oranı hesaplama testleri
+    final double rfmMale = ProgramGeneratorService.estimateBodyFatPercent(
+      weightKg: 80,
+      heightCm: 180,
+      age: 25,
+      gender: 'Erkek',
+      waistCm: 85,
+    );
+    expect(rfmMale, closeTo(21.6, 0.2));
+
+    final double rfmFemale = ProgramGeneratorService.estimateBodyFatPercent(
+      weightKg: 62,
+      heightCm: 165,
+      age: 25,
+      gender: 'Kadın',
+      waistCm: 72,
+    );
+    expect(rfmFemale, closeTo(30.2, 0.2));
+
+    final double deurenbergFallback =
+        ProgramGeneratorService.estimateBodyFatPercent(
+      weightKg: 80,
+      heightCm: 180,
+      age: 25,
+      gender: 'Erkek',
+      waistCm: null,
+    );
+    expect(deurenbergFallback, greaterThan(10));
+  });
+
+  test('FoodDatabaseService Turkce besin veritabani ve gramaj hesaplama testi', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final List<FoodItem> allFoods = await FoodDatabaseService.loadFoods();
+    expect(allFoods.length, greaterThanOrEqualTo(140));
+
+    final List<FoodItem> chickenRice = await FoodDatabaseService.searchFoods(
+      'tavuk pilav',
+    );
+    expect(chickenRice.isNotEmpty, isTrue);
+    expect(chickenRice.first.name, contains('Tavuk Pilav'));
+
+    final List<FoodItem> kofte = await FoodDatabaseService.searchFoods('kofte');
+    expect(kofte.isNotEmpty, isTrue);
+
+    final List<FoodItem> yogurt = await FoodDatabaseService.searchFoods(
+      'yogurt',
+    );
+    expect(yogurt.isNotEmpty, isTrue);
+
+    final FoodItem sample = chickenRice.first;
+    final int cal300 = sample.caloriesForGrams(300);
+    final int cal150 = sample.caloriesForGrams(150);
+    expect(cal150, closeTo(cal300 / 2, 1));
   });
 
   testWidgets('Uygulama acilis (Splash), geri yigini ve giris ekrani testi', (
@@ -246,16 +302,26 @@ void main() {
       findsOneWidget,
     );
 
+    // 1) Akıllı yemek arama ve porsiyon seçimi (Tavuk Pilav -> 0.5x)
     await tester.tap(find.text('Öğün Ekle'));
     await tester.pumpAndSettle();
     expect(find.text('Yeni Öğün Ekle'), findsOneWidget);
 
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'Izgara Somon');
-    await tester.enterText(fields.at(1), '520');
-    await tester.enterText(fields.at(2), '42');
-    await tester.enterText(fields.at(3), '10');
-    await tester.enterText(fields.at(4), '28');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Hazır Yemek Ara'),
+      'tavuk pilav',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tavuk Pilav (Tavuk Göğüslü)'), findsOneWidget);
+
+    await tester.tap(find.text('Tavuk Pilav (Tavuk Göğüslü)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0.5x'), findsOneWidget);
+    await tester.tap(find.text('0.5x'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('228 kcal'), findsOneWidget);
+
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
 
@@ -263,11 +329,11 @@ void main() {
       (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
     );
     await tester.scrollUntilVisible(
-      find.text('Izgara Somon'),
+      find.text('Tavuk Pilav (Tavuk Göğüslü)'),
       200,
       scrollable: verticalScrollable,
     );
-    expect(find.text('Izgara Somon'), findsOneWidget);
+    expect(find.text('Tavuk Pilav (Tavuk Göğüslü)'), findsOneWidget);
 
     // Ölçümler sekmesi: başlangıçta boş olduğunu (sahte veri olmadığını) doğrula
     await tester.tap(find.text('Ölçümler'));
@@ -285,7 +351,7 @@ void main() {
     );
     expect(find.text('Henüz kayıtlı vücut ölçümü bulunmuyor.'), findsOneWidget);
 
-    // 1. Ölçümü ekle
+    // 1. Ölçümü ekle: sadece Kilo, Bel ve Kol gir -> Yağ oranı RFM ile otomatik hesaplanmalı
     await tester.scrollUntilVisible(
       find.text('Yeni Ölçüm'),
       -150,
@@ -296,11 +362,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yeni Ölçüm'));
     await tester.pumpAndSettle();
-    final mFields1 = find.byType(TextField);
-    await tester.enterText(mFields1.at(1), '82');
-    await tester.enterText(mFields1.at(2), '18');
-    await tester.enterText(mFields1.at(3), '36');
-    await tester.enterText(mFields1.at(4), '86');
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Kilo (kg)'),
+      '82',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Bel Çevresi (cm)'),
+      '86',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Kol Çevresi (cm)'),
+      '36',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Bel ve boya göre otomatik hesaplandı (RFM)'),
+      findsOneWidget,
+    );
+
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
 
@@ -313,11 +393,19 @@ void main() {
     // 2. Ölçümü ekle -> çizgi grafik ve trend (-1.5 kg) görünmeli
     await tester.tap(find.text('Yeni Ölçüm'));
     await tester.pumpAndSettle();
-    final mFields2 = find.byType(TextField);
-    await tester.enterText(mFields2.at(1), '80.5');
-    await tester.enterText(mFields2.at(2), '17.2');
-    await tester.enterText(mFields2.at(3), '36.5');
-    await tester.enterText(mFields2.at(4), '84.5');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Kilo (kg)'),
+      '80.5',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Bel Çevresi (cm)'),
+      '84.5',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Kol Çevresi (cm)'),
+      '36.5',
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
 

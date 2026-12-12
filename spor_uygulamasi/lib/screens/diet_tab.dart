@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
 import '../models/diet_meal.dart';
+import '../models/food_item.dart';
 import '../services/firebase_service.dart';
+import '../services/food_database_service.dart';
 import '../widgets/day_selector_bar.dart';
 
 /// Diyet Takibi Sekmesi:
@@ -636,6 +638,8 @@ class OgunFormDialog extends StatefulWidget {
 }
 
 class _OgunFormDialogState extends State<OgunFormDialog> {
+  late TextEditingController _searchController;
+  late TextEditingController _gramsController;
   late TextEditingController _nameController;
   late TextEditingController _calorieController;
   late TextEditingController _proteinController;
@@ -643,12 +647,18 @@ class _OgunFormDialogState extends State<OgunFormDialog> {
   late TextEditingController _fatController;
   String _selectedMealType = AppStateData.mealTypes.first;
 
+  List<FoodItem> _searchResults = [];
+  FoodItem? _selectedFood;
+  double _selectedMultiplier = 1.0;
+
   @override
   void initState() {
     super.initState();
     final editing = widget.editingMeal;
     final bool isEditing = editing != null;
 
+    _searchController = TextEditingController();
+    _gramsController = TextEditingController();
     _nameController = TextEditingController(text: isEditing ? editing.name : '');
     _calorieController = TextEditingController(
       text: isEditing ? editing.calories.toString() : '450',
@@ -664,16 +674,114 @@ class _OgunFormDialogState extends State<OgunFormDialog> {
     );
     _selectedMealType =
         isEditing ? editing.mealType : AppStateData.mealTypes.first;
+
+    FoodDatabaseService.loadFoods();
   }
 
   @override
   void dispose() {
+    _searchController.dispose();
+    _gramsController.dispose();
     _nameController.dispose();
     _calorieController.dispose();
     _proteinController.dispose();
     _carbController.dispose();
     _fatController.dispose();
     super.dispose();
+  }
+
+  Future<void> _onSearchChanged(String query) async {
+    if (query.trim().isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _searchResults = [];
+      });
+      return;
+    }
+
+    final List<FoodItem> matches = await FoodDatabaseService.searchFoods(
+      query,
+      limit: 5,
+    );
+    if (!mounted) return;
+    setState(() {
+      _searchResults = matches;
+    });
+  }
+
+  void _selectFood(FoodItem food) {
+    setState(() {
+      _selectedFood = food;
+      _selectedMultiplier = 1.0;
+      _searchResults = [];
+      _searchController.text = food.name;
+      _nameController.text = food.name;
+      _selectedMealType = food.defaultMealType;
+      _applyFoodGrams(food.portionGrams, updateGramsField: true);
+    });
+  }
+
+  void _clearSelectedFood() {
+    setState(() {
+      _selectedFood = null;
+      _selectedMultiplier = 1.0;
+      _searchResults = [];
+      _searchController.clear();
+      _gramsController.clear();
+    });
+  }
+
+  void _applyFoodGrams(double grams, {bool updateGramsField = false}) {
+    final FoodItem? food = _selectedFood;
+    if (food == null || grams <= 0) return;
+
+    if (updateGramsField) {
+      _gramsController.text = grams.toStringAsFixed(0);
+    }
+    _calorieController.text = food.caloriesForGrams(grams).toString();
+    _proteinController.text = food.proteinForGrams(grams).toStringAsFixed(0);
+    _carbController.text = food.carbsForGrams(grams).toStringAsFixed(0);
+    _fatController.text = food.fatForGrams(grams).toStringAsFixed(0);
+  }
+
+  List<Widget> _porsiyonButonlari(FoodItem food) {
+    const List<double> multipliers = [0.5, 1.0, 1.5, 2.0];
+    const List<String> labels = ['0.5x', '1 Porsiyon', '1.5x', '2x'];
+
+    final List<Widget> butonlar = [];
+    for (int i = 0; i < multipliers.length; i++) {
+      final double mult = multipliers[i];
+      final bool isSelected = (_selectedMultiplier - mult).abs() < 0.01;
+      butonlar.add(
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            backgroundColor: isSelected ? AppColors.primary : Colors.white,
+            side: BorderSide(
+              color: isSelected ? AppColors.primary : AppColors.border,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            minimumSize: const Size(0, 32),
+          ),
+          onPressed: () {
+            setState(() {
+              _selectedMultiplier = mult;
+              _applyFoodGrams(
+                food.portionGrams * mult,
+                updateGramsField: true,
+              );
+            });
+          },
+          child: Text(
+            labels[i],
+            style: TextStyle(
+              fontSize: 12,
+              color: isSelected ? Colors.white : AppColors.textPrimary,
+            ),
+          ),
+        ),
+      );
+    }
+    return butonlar;
   }
 
   List<Widget> _ogunTuruSecenekleri() {
@@ -791,10 +899,122 @@ class _OgunFormDialogState extends State<OgunFormDialog> {
         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
       ),
       content: SizedBox(
-        width: 320,
-        height: 360,
+        width: 330,
+        height: 430,
         child: ListView(
           children: [
+            // Akıllı Türkçe Besin Veritabanı Arama Kutusu
+            TextField(
+              controller: _searchController,
+              onChanged: _onSearchChanged,
+              decoration: InputDecoration(
+                labelText: 'Hazır Yemek Ara',
+                hintText: 'Örn: Tavuk pilav, yumurta, köfte...',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                border: const OutlineInputBorder(),
+                suffixIcon: (_searchController.text.isNotEmpty ||
+                        _selectedFood != null)
+                    ? IconButton(
+                        tooltip: 'Temizle',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: _clearSelectedFood,
+                      )
+                    : null,
+              ),
+            ),
+            if (_searchResults.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Material(
+                color: AppColors.background,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  side: const BorderSide(color: AppColors.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: _searchResults.map((FoodItem food) {
+                    return ListTile(
+                      dense: true,
+                      onTap: () => _selectFood(food),
+                      title: Text(
+                        food.name,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${food.portionLabel} (${food.portionGrams.toStringAsFixed(0)}g) • ${food.caloriesForGrams(food.portionGrams)} kcal',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.add_circle_outline,
+                        color: AppColors.primary,
+                        size: 18,
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+            if (_selectedFood != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.primary),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Porsiyon (${_selectedFood!.portionLabel}: ${_selectedFood!.portionGrams.toStringAsFixed(0)}g) • ${_calorieController.text} kcal',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _porsiyonButonlari(_selectedFood!),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _gramsController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (String val) {
+                        final double? g = double.tryParse(val.trim());
+                        if (g != null && g > 0) {
+                          setState(() {
+                            _selectedMultiplier =
+                                g / _selectedFood!.portionGrams;
+                            _applyFoodGrams(g);
+                          });
+                        }
+                      },
+                      decoration: const InputDecoration(
+                        labelText: 'Özel Gramaj (g)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                        fillColor: Colors.white,
+                        filled: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
             TextField(
               controller: _nameController,
               decoration: const InputDecoration(

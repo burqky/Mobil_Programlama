@@ -26,3 +26,4 @@ flutter:
   # 4. Hafta PDF kurallarına uygun olarak görsel varlıklar (assets) aktif edildi
   assets:
     - images/
+    - assets/data/foods_tr.json
