@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
+import '../services/firebase_service.dart';
 import '../widgets/custom_text_field.dart';
 import 'main_navigation_screen.dart';
 
@@ -58,10 +59,10 @@ class _AuthScreenState extends State<AuthScreen> {
     final password = _passwordController.text.trim();
     final confirmPassword = _confirmPasswordController.text.trim();
 
-    if (_mode == 0 && (username.isEmpty || password.isEmpty)) {
+    if (_mode == 0 && (email.isEmpty || password.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Lütfen kullanıcı adı ve şifre giriniz.'),
+          content: Text('Lütfen e-posta ve şifre giriniz.'),
           backgroundColor: AppColors.error,
         ),
       );
@@ -84,6 +85,16 @@ class _AuthScreenState extends State<AuthScreen> {
         return;
       }
 
+      if (password.length < 6) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Şifre en az 6 karakter olmalıdır.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+
       if (password != confirmPassword) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -96,20 +107,10 @@ class _AuthScreenState extends State<AuthScreen> {
     }
 
     if (_mode == 2) {
-      if (email.isEmpty || password.isEmpty || confirmPassword.isEmpty) {
+      if (email.isEmpty || !email.contains('@')) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Lütfen e-posta, şifre ve şifre tekrarını giriniz.'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-        return;
-      }
-
-      if (password != confirmPassword) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Şifreler birbiriyle eşleşmiyor.'),
+            content: Text('Lütfen geçerli bir e-posta adresi giriniz.'),
             backgroundColor: AppColors.error,
           ),
         );
@@ -118,14 +119,46 @@ class _AuthScreenState extends State<AuthScreen> {
     }
 
     setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 500));
+    String? authError;
+
+    if (_mode == 0) {
+      authError = await FirebaseService.signIn(
+        email: email,
+        password: password,
+      );
+    } else if (_mode == 1) {
+      authError = await FirebaseService.register(
+        name: name,
+        username: username,
+        email: email,
+        phone: phone,
+        password: password,
+      );
+    } else {
+      authError = await FirebaseService.resetPassword(email: email);
+    }
+
     if (!mounted) return;
     setState(() => _isLoading = false);
 
+    if (authError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(authError),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
     if (_mode == 2) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Şifreniz güncellendi, giriş yapabilirsiniz.'),
+        SnackBar(
+          content: Text(
+            FirebaseService.isFirebaseActive
+                ? 'Şifre sıfırlama bağlantısı e-posta adresinize gönderildi.'
+                : 'Şifre sıfırlama talebi alındı, giriş yapabilirsiniz.',
+          ),
           backgroundColor: AppColors.success,
         ),
       );
@@ -169,8 +202,8 @@ class _AuthScreenState extends State<AuthScreen> {
       elemanlar.add(const SizedBox(height: 12));
     }
 
-    // Giriş ve kayıt modunda Kullanıcı Adı gösterilir
-    if (_mode != 2) {
+    // Sadece kayıt modunda Kullanıcı Adı gösterilir
+    if (_mode == 1) {
       elemanlar.add(
         CustomTextField(
           controller: _usernameController,
@@ -182,19 +215,17 @@ class _AuthScreenState extends State<AuthScreen> {
       elemanlar.add(const SizedBox(height: 12));
     }
 
-    // Kayıt ve şifre yenileme modunda E-posta gösterilir
-    if (_mode != 0) {
-      elemanlar.add(
-        CustomTextField(
-          controller: _emailController,
-          labelText: 'E-posta',
-          hintText: 'ornek@mail.com',
-          prefixIcon: Icons.email_outlined,
-          keyboardType: TextInputType.emailAddress,
-        ),
-      );
-      elemanlar.add(const SizedBox(height: 12));
-    }
+    // Tüm modlarda E-posta gösterilir (Firebase Auth ile tam uyumlu)
+    elemanlar.add(
+      CustomTextField(
+        controller: _emailController,
+        labelText: 'E-posta',
+        hintText: 'ornek@mail.com',
+        prefixIcon: Icons.email_outlined,
+        keyboardType: TextInputType.emailAddress,
+      ),
+    );
+    elemanlar.add(const SizedBox(height: 12));
 
     // Sadece kayıt modunda Telefon gösterilir
     if (_mode == 1) {
@@ -210,29 +241,31 @@ class _AuthScreenState extends State<AuthScreen> {
       elemanlar.add(const SizedBox(height: 12));
     }
 
-    elemanlar.add(
-      CustomTextField(
-        controller: _passwordController,
-        labelText: _mode == 2 ? 'Yeni Şifre' : 'Şifre',
-        hintText: 'Şifrenizi girin',
-        prefixIcon: Icons.lock_outline,
-        obscureText: _hidePassword,
-        suffixIcon: IconButton(
-          icon: Icon(
-            _hidePassword
-                ? Icons.visibility_off_outlined
-                : Icons.visibility_outlined,
-            size: 20,
+    if (_mode != 2) {
+      elemanlar.add(
+        CustomTextField(
+          controller: _passwordController,
+          labelText: 'Şifre',
+          hintText: 'Şifrenizi girin',
+          prefixIcon: Icons.lock_outline,
+          obscureText: _hidePassword,
+          suffixIcon: IconButton(
+            icon: Icon(
+              _hidePassword
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 20,
+            ),
+            onPressed: () {
+              setState(() => _hidePassword = !_hidePassword);
+            },
           ),
-          onPressed: () {
-            setState(() => _hidePassword = !_hidePassword);
-          },
         ),
-      ),
-    );
+      );
+    }
 
-    // Kayıt ve şifre yenileme modunda Şifre Tekrar gösterilir
-    if (_mode != 0) {
+    // Sadece kayıt modunda Şifre Tekrar gösterilir
+    if (_mode == 1) {
       elemanlar.add(const SizedBox(height: 12));
       elemanlar.add(
         CustomTextField(

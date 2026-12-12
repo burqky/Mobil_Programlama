@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
+import '../services/firebase_service.dart';
 
 class AccountTab extends StatefulWidget {
   final String userName;
@@ -36,11 +37,12 @@ class _AccountTabState extends State<AccountTab> {
             backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,
           ),
-          onPressed: () {
-            if (newPassController.text.trim().length < 4) {
+          onPressed: () async {
+            final String newPass = newPassController.text.trim();
+            if (newPass.length < 6) {
               final hataSnackBar = SnackBar(
                 duration: const Duration(seconds: 3),
-                content: const Text('Yeni şifre en az 4 karakter olmalıdır.'),
+                content: const Text('Yeni şifre en az 6 karakter olmalıdır.'),
                 backgroundColor: Colors.red,
                 action: SnackBarAction(
                   textColor: Colors.white,
@@ -51,12 +53,18 @@ class _AccountTabState extends State<AccountTab> {
               ScaffoldMessenger.of(context).showSnackBar(hataSnackBar);
               return;
             }
+
+            final String? error = await FirebaseService.updatePassword(
+              newPassword: newPass,
+            );
+            if (!dialogContext.mounted) return;
             Navigator.pop(dialogContext);
+            if (!mounted) return;
 
             final snackBar = SnackBar(
               duration: const Duration(seconds: 3),
-              content: const Text('Şifreniz başarıyla güncellendi.'),
-              backgroundColor: AppColors.success,
+              content: Text(error ?? 'Şifreniz başarıyla güncellendi.'),
+              backgroundColor: error != null ? AppColors.error : AppColors.success,
               action: SnackBarAction(
                 textColor: Colors.white,
                 label: 'TAMAM',
@@ -103,9 +111,11 @@ class _AccountTabState extends State<AccountTab> {
     );
   }
 
-  void _logout() {
-    // 10. Hafta PDF Syf 6: Navigator.pushNamed ile giriş ekranına dönüş
-    Navigator.pushNamed(context, '/auth');
+  Future<void> _logout() async {
+    await FirebaseService.signOut();
+    if (!mounted) return;
+    // 10. Hafta PDF Syf 6: Navigator ile giriş ekranına dönüş
+    Navigator.pushNamedAndRemoveUntil(context, '/auth', (route) => false);
   }
 
   // 5. Hafta PDF Syf 56 (Uygulama-33): Yardımcı fonksiyon ile ListTile oluşturma
@@ -212,6 +222,31 @@ class _AccountTabState extends State<AccountTab> {
             ),
           ),
           const SizedBox(height: 12),
+
+          Card(
+            child: ListTile(
+              leading: Icon(
+                FirebaseService.isFirebaseActive
+                    ? Icons.cloud_done_outlined
+                    : Icons.storage_outlined,
+                color: FirebaseService.isFirebaseActive
+                    ? AppColors.success
+                    : AppColors.primary,
+              ),
+              title: const Text(
+                'Veritabanı Durumu',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                FirebaseService.statusLabel,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
 
           _menuListTileOlustur(
             Icons.lock_outline,

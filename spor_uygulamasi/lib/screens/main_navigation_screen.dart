@@ -3,6 +3,7 @@ import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
 import 'daily_program_tab.dart';
 import 'weekly_program_tab.dart';
+import 'diet_tab.dart';
 import 'measurements_tab.dart';
 import 'account_tab.dart';
 
@@ -27,6 +28,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final List<String> _titles = const [
     'Günün Programı',
     'Haftalık Program',
+    'Diyet Takibi',
     'Vücut Ölçümleri',
     'Hesabım',
   ];
@@ -39,6 +41,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final List<Widget> pages = [
       const DailyProgramTab(),
       const WeeklyProgramTab(),
+      const DietTab(),
       const MeasurementsTab(),
       AccountTab(userName: name, userEmail: email),
     ];
@@ -85,6 +88,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             icon: Icon(Icons.calendar_month_outlined),
             activeIcon: Icon(Icons.calendar_month),
             label: 'Haftalık',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.restaurant_menu_outlined),
+            activeIcon: Icon(Icons.restaurant_menu),
+            label: 'Diyet',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.bar_chart_outlined),

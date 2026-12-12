@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
 import '../models/catalog_exercise.dart';
+import '../services/firebase_service.dart';
 
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({super.key});
@@ -65,6 +66,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       AppStateData.targetRegions.add(text);
       _regionInputController.clear();
     });
+    FirebaseService.saveTargetRegions(AppStateData.targetRegions);
   }
 
   void _deleteRegion(String region) {
@@ -87,6 +89,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         _selectedFilterRegion = 'Tümü';
       }
     });
+    FirebaseService.saveTargetRegions(AppStateData.targetRegions);
   }
 
   // 4. Hafta PDF Syf 24: StatefulBuilder yerine ayrı StatefulWidget (HareketFormDialog) ile diyalog açma
@@ -118,6 +121,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         }
       }
     });
+    FirebaseService.deleteCatalogExercise(exercise.id);
 
     final snackBar = SnackBar(
       duration: const Duration(seconds: 3),
@@ -546,6 +550,7 @@ class _HareketFormDialogState extends State<HareketFormDialog> {
       editingExercise.isCardio = _isCardio;
       editingExercise.updateDefaultTarget = targetVal;
       editingExercise.defaultLastWeek = lastWeekVal;
+      FirebaseService.updateCatalogExercise(editingExercise);
     } else {
       final newEx = CatalogExercise(
         id: 'cat_${DateTime.now().millisecondsSinceEpoch}',
@@ -557,6 +562,7 @@ class _HareketFormDialogState extends State<HareketFormDialog> {
         defaultTarget: targetVal,
       );
       AppStateData.catalogExercises.add(newEx);
+      FirebaseService.addCatalogExercise(newEx);
     }
 
     widget.onSaved();

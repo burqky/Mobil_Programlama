@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
 import '../models/assigned_exercise.dart';
+import '../services/firebase_service.dart';
 import '../widgets/exercise_card.dart';
 
 class DailyProgramTab extends StatefulWidget {
@@ -51,6 +52,7 @@ class _DailyProgramTabState extends State<DailyProgramTab> {
               setState(() {
                 item.completedWithValue = entered;
               });
+              FirebaseService.updateAssignedExercise(item);
               Navigator.pop(dialogContext);
 
               // Madde c: Geçen hafta veya hedefin altında kalındıysa uyarı veriyoruz
@@ -160,6 +162,7 @@ class _DailyProgramTabState extends State<DailyProgramTab> {
       item.isCompleted = false;
       item.currentValue = null;
     });
+    FirebaseService.updateAssignedExercise(item);
 
     final snackBar = SnackBar(
       duration: const Duration(seconds: 3),

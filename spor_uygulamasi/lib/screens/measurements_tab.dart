@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
 import '../models/body_measurement.dart';
+import '../services/firebase_service.dart';
 import '../widgets/measurement_metric_card.dart';
 
 class MeasurementsTab extends StatefulWidget {
@@ -74,20 +75,20 @@ class _MeasurementsTabState extends State<MeasurementsTab> {
               debugPrint('Ölçüm doğrulama işlemi tamamlandı.');
             }
 
+            final newMeasurement = BodyMeasurement(
+              id: 'm_${DateTime.now().millisecondsSinceEpoch}',
+              dateLabel: dateController.text.trim().isEmpty
+                  ? '$nextWeekNumber. Hafta'
+                  : dateController.text.trim(),
+              weight: weight,
+              fatRatio: fat,
+              armCircumference: arm,
+              waistCircumference: waist,
+            );
             setState(() {
-              AppStateData.bodyMeasurements.add(
-                BodyMeasurement(
-                  id: 'm_${DateTime.now().millisecondsSinceEpoch}',
-                  dateLabel: dateController.text.trim().isEmpty
-                      ? '$nextWeekNumber. Hafta'
-                      : dateController.text.trim(),
-                  weight: weight,
-                  fatRatio: fat,
-                  armCircumference: arm,
-                  waistCircumference: waist,
-                ),
-              );
+              AppStateData.bodyMeasurements.add(newMeasurement);
             });
+            FirebaseService.addBodyMeasurement(newMeasurement);
             Navigator.pop(dialogContext);
 
             final snackBar = SnackBar(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:spor_uygulamasi/data/app_state_data.dart';
 import 'package:spor_uygulamasi/main.dart';
 
 void main() {
@@ -19,9 +20,8 @@ void main() {
     expect(find.text('Hoş Geldiniz'), findsOneWidget);
     expect(find.text('Giriş Yap'), findsOneWidget);
 
-    // Giriş Yap butonuna tıkla ve Future.delayed (500ms) süresini ilerlet
+    // Giriş Yap butonuna tıkla
     await tester.tap(find.text('Giriş Yap'));
-    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
     // Ana ekranda Günün Programı sekmesinin açıldığını doğrula
@@ -36,7 +36,6 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Giriş Yap'));
-    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
     // Haftalık Program sekmesi ve SimpleDialog
@@ -70,6 +69,46 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    // Diyet Takibi sekmesi, su sayacı ve yeni öğün ekleme testi
+    await tester.tap(find.text('Diyet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Diyet Takibi'), findsOneWidget);
+    expect(find.text('Günlük Kalori Özeti'), findsOneWidget);
+    expect(find.text('Su Tüketimi'), findsOneWidget);
+    expect(find.text('Öğün Ekle'), findsOneWidget);
+
+    final int initialWater =
+        AppStateData.waterGlassesByDay[AppStateData.todayName] ?? 0;
+    await tester.tap(find.byTooltip('Artır'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('${initialWater + 1} / ${AppStateData.dailyWaterGoal} Bardak'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Öğün Ekle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yeni Öğün Ekle'), findsOneWidget);
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Izgara Somon');
+    await tester.enterText(fields.at(1), '520');
+    await tester.enterText(fields.at(2), '42');
+    await tester.enterText(fields.at(3), '10');
+    await tester.enterText(fields.at(4), '28');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+
+    final verticalScrollable = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Izgara Somon'),
+      200,
+      scrollable: verticalScrollable,
+    );
+    expect(find.text('Izgara Somon'), findsOneWidget);
+
     // Ölçümler sekmesi ve Yeni Ölçüm AlertDialog
     await tester.tap(find.text('Ölçümler'));
     await tester.pumpAndSettle();
@@ -81,9 +120,10 @@ void main() {
     await tester.tap(find.text('İptal'));
     await tester.pumpAndSettle();
 
-    // Hesabım sekmesi
+    // Hesabım sekmesi ve Veritabanı Durumu kartı
     await tester.tap(find.text('Hesabım').last);
     await tester.pumpAndSettle();
+    expect(find.text('Veritabanı Durumu'), findsOneWidget);
     expect(find.text('Şifre Değiştir'), findsOneWidget);
     expect(find.text('Çıkış Yap'), findsOneWidget);
   });

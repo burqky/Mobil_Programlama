@@ -3,6 +3,7 @@ import '../core/theme/app_colors.dart';
 import '../data/app_state_data.dart';
 import '../models/assigned_exercise.dart';
 import '../models/catalog_exercise.dart';
+import '../services/firebase_service.dart';
 import '../widgets/day_selector_bar.dart';
 
 class WeeklyProgramTab extends StatefulWidget {
@@ -29,15 +30,15 @@ class _WeeklyProgramTabState extends State<WeeklyProgramTab> {
           secenekler.add(
             SimpleDialogOption(
               onPressed: () {
+                final newItem = AssignedExercise.fromCatalog(
+                  id: 'asg_${DateTime.now().millisecondsSinceEpoch}',
+                  exercise: ex,
+                  day: _selectedDay,
+                );
                 setState(() {
-                  AppStateData.assignedExercises.add(
-                    AssignedExercise.fromCatalog(
-                      id: 'asg_${DateTime.now().millisecondsSinceEpoch}',
-                      exercise: ex,
-                      day: _selectedDay,
-                    ),
-                  );
+                  AppStateData.assignedExercises.add(newItem);
                 });
+                FirebaseService.addAssignedExercise(newItem);
                 Navigator.pop(dialogContext);
 
                 final snackBar = SnackBar(
@@ -121,6 +122,7 @@ class _WeeklyProgramTabState extends State<WeeklyProgramTab> {
                 item.lastWeekValue = lw;
                 item.targetValue = tg;
               });
+              FirebaseService.updateAssignedExercise(item);
               Navigator.pop(dialogContext);
             } on FormatException catch (e) {
               debugPrint('Sayısal dönüşüm hatası: $e');
@@ -184,6 +186,7 @@ class _WeeklyProgramTabState extends State<WeeklyProgramTab> {
         AppStateData.assignedExercises.removeAt(index);
       }
     });
+    FirebaseService.deleteAssignedExercise(item.id);
   }
 
   @override
