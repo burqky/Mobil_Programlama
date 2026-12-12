@@ -111,17 +111,18 @@ class _AuthScreenState extends State<AuthScreen> {
     if (_mode == 1 ||
         (FirebaseService.isFirebaseActive &&
             !AppStateData.isOnboardingCompleted)) {
-      Navigator.pushReplacement(
+      Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
           builder: (context) => const OnboardingScreen(),
         ),
+        (route) => false,
       );
       return;
     }
 
-    // 10. Hafta PDF Syf 9-10: Navigator.push ve Constructor üzerinden veri aktarımı
-    Navigator.push(
+    // Giriş yapıldıktan sonra geri yığını temizlenir; geri tuşuyla giriş/splash ekranına dönülmez
+    Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
         builder: (context) => MainNavigationScreen(
@@ -129,6 +130,7 @@ class _AuthScreenState extends State<AuthScreen> {
           userEmail: AppStateData.currentUserEmail,
         ),
       ),
+      (route) => false,
     );
   }
 

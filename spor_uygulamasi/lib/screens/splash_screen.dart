@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
+import '../data/app_state_data.dart';
+import '../services/firebase_service.dart';
 
 /// 2. Hafta PDF (Future.delayed), 3. Hafta PDF (LinearGradient, BoxShape.circle, BoxShadow),
 /// 4. Hafta PDF (Image.asset), 5. Hafta PDF (GestureDetector, ClipPath, ClipRRect) ve
-/// 10. Hafta PDF (Navigator.pushNamed) kullanılarak oluşturulan Açılış Ekranı
+/// 10. Hafta PDF (Navigator.pushReplacementNamed) kullanılarak oluşturulan Açılış Ekranı
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -28,8 +30,15 @@ class _SplashScreenState extends State<SplashScreen> {
       return;
     }
     _navigated = true;
-    // 10. Hafta PDF Syf 6: Tanımlı rotaya Navigator.pushNamed ile geçiş
-    Navigator.pushNamed(context, '/auth');
+
+    String targetRoute = '/auth';
+    if (FirebaseService.isFirebaseActive && FirebaseService.currentUid != null) {
+      targetRoute =
+          AppStateData.isOnboardingCompleted ? '/home' : '/onboarding';
+    }
+
+    // Açılış ekranı geri yığınından (back stack) çıkarılır; geri tuşuyla donmuş Splash'e dönülmez
+    Navigator.pushReplacementNamed(context, targetRoute);
   }
 
   @override
