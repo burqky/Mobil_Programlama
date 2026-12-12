@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spor_uygulamasi/data/app_state_data.dart';
 import 'package:spor_uygulamasi/main.dart';
+import 'package:spor_uygulamasi/models/assigned_exercise.dart';
 import 'package:spor_uygulamasi/models/body_measurement.dart';
+import 'package:spor_uygulamasi/models/catalog_exercise.dart';
 import 'package:spor_uygulamasi/models/food_item.dart';
 import 'package:spor_uygulamasi/models/user_fitness_profile.dart';
+import 'package:spor_uygulamasi/services/exercise_database_service.dart';
 import 'package:spor_uygulamasi/services/food_database_service.dart';
 import 'package:spor_uygulamasi/services/program_generator_service.dart';
 import 'package:spor_uygulamasi/widgets/measurement_line_chart.dart';
@@ -138,6 +141,49 @@ void main() {
     expect(cal150, closeTo(cal300 / 2, 1));
   });
 
+  test('ExerciseDatabaseService hazir hareket veritabani, arama ve bolge filtreleme testi', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final List<CatalogExercise> allExercises =
+        await ExerciseDatabaseService.loadExercises();
+    expect(allExercises.length, greaterThanOrEqualTo(850));
+
+    // 26 çekirdek hareketin görselleri ve Türkçe adımları ile yüklendiğini doğrula
+    for (int i = 1; i <= 26; i++) {
+      final CatalogExercise? core = ExerciseDatabaseService.findById('cat_$i');
+      expect(core, isNotNull, reason: 'cat_$i bulunamadı');
+      expect(core!.images.length, greaterThanOrEqualTo(2));
+      expect(core.instructions.isNotEmpty, isTrue);
+    }
+
+    final List<CatalogExercise> benchMatches =
+        ExerciseDatabaseService.searchExercises(query: 'bench');
+    expect(benchMatches.isNotEmpty, isTrue);
+    expect(benchMatches.first.name, 'Bench Press');
+
+    final List<CatalogExercise> gogusMatches =
+        ExerciseDatabaseService.searchExercises(query: 'gogus');
+    expect(gogusMatches.isNotEmpty, isTrue);
+
+    final List<CatalogExercise> cardioMatches =
+        ExerciseDatabaseService.searchExercises(region: 'Kardiyo');
+    expect(cardioMatches.isNotEmpty, isTrue);
+    expect(cardioMatches.every((e) => e.region == 'Kardiyo'), isTrue);
+
+    final CatalogExercise bareLegacy = CatalogExercise(
+      id: 'cat_1',
+      name: 'Bench Press',
+      region: 'Göğüs',
+      sets: '4 Set x 10 Tekrar',
+      isCardio: false,
+      defaultLastWeek: 70.0,
+      defaultTarget: 75.0,
+    );
+    final CatalogExercise enriched =
+        ExerciseDatabaseService.enrichExercise(bareLegacy);
+    expect(enriched.images.length, greaterThanOrEqualTo(2));
+    expect(enriched.instructions.isNotEmpty, isTrue);
+  });
+
   testWidgets('Uygulama acilis (Splash), geri yigini ve giris ekrani testi', (
     WidgetTester tester,
   ) async {
@@ -260,34 +306,57 @@ void main() {
     await tester.tap(find.text('Giriş Yap'));
     await tester.pumpAndSettle();
 
-    // Haftalık Program sekmesi ve SimpleDialog
+    // Haftalık Program sekmesi: Güne Hareket Ekle -> aranabilir Hareket Havuzu
     await tester.tap(find.text('Haftalık'));
     await tester.pumpAndSettle();
     expect(find.text('Haftalık Program'), findsOneWidget);
 
     await tester.tap(find.text('Güne Hareket Ekle'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('İptal'));
+    expect(find.text('Pazartesi • Hareket Ekle'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Hareket Ara'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Hareket Ara'),
+      'bench',
+    );
     await tester.pumpAndSettle();
-    expect(find.text('İptal'), findsOneWidget);
-    await tester.tap(find.text('İptal'));
+    expect(find.text('Bench Press'), findsWidgets);
+    await tester.tap(find.byIcon(Icons.add_circle_outline).first);
+    await tester.pumpAndSettle();
+    await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // Hareket Havuzu ekranı, Bölgeler ve HareketFormDialog
-    await tester.tap(find.text('Tüm Hareketlerim'));
+    // Hareket Havuzu ekranı: kullanıcı ekleme/bölge yönetimi yok, animasyon rehberi var
+    await tester.tap(find.text('Hareket Havuzu'));
     await tester.pumpAndSettle();
     expect(find.text('Hareket Havuzu'), findsOneWidget);
+    expect(find.text('Bölgeler'), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
 
-    await tester.tap(find.text('Bölgeler'));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Hareket Ara'),
+      'Bench Press',
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Ekle'), findsOneWidget);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(ListTile),
+            matching: find.text('Bench Press'),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(FloatingActionButton));
-    await tester.pumpAndSettle();
-    expect(find.text('Yeni Hareket Ekle'), findsOneWidget);
-    await tester.tap(find.text('İptal'));
-    await tester.pumpAndSettle();
+    expect(find.text('Nasıl Yapılır?'), findsOneWidget);
+    expect(find.text('Duraklat'), findsOneWidget);
+    expect(find.text('1. Başlangıç'), findsOneWidget);
+    expect(find.text('2. Bitiş'), findsOneWidget);
+    expect(find.text('Programa Ekle'), findsOneWidget);
 
+    await tester.tap(find.byTooltip('Kapat'));
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -623,6 +692,52 @@ void main() {
         findsOneWidget,
       );
       expect(AppStateData.bodyMeasurements.length, 4);
+    },
+  );
+
+  testWidgets(
+    'Gunluk programda harekete dokununca animasyonlu rehber acilma testi',
+    (WidgetTester tester) async {
+      await ExerciseDatabaseService.loadExercises();
+      final CatalogExercise bench =
+          ExerciseDatabaseService.findById('cat_1')!;
+      AppStateData.assignedExercises
+        ..clear()
+        ..add(
+          AssignedExercise(
+            id: 'asg_test_1',
+            exercise: bench,
+            day: AppStateData.todayName,
+            lastWeekValue: 70.0,
+            targetValue: 75.0,
+          ),
+        );
+
+      await tester.pumpWidget(const SporUygulamasiApp());
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      final loginFields = find.byType(TextFormField);
+      await tester.enterText(loginFields.at(0), 'ahmetyilmaz');
+      await tester.enterText(loginFields.at(1), '123456');
+      await tester.tap(find.text('Giriş Yap'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Günün Programı'), findsOneWidget);
+      expect(find.textContaining('4 Set x 10 Tekrar'), findsNothing);
+      await tester.tap(find.text('Bench Press'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('4 Set x 10 Tekrar'), findsOneWidget);
+      expect(find.text('Nasıl Yapılır?'), findsOneWidget);
+      expect(find.text('Duraklat'), findsOneWidget);
+      await tester.tap(find.text('Duraklat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Oynat'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Kapat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nasıl Yapılır?'), findsNothing);
     },
   );
 }
