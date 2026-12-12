@@ -8,6 +8,8 @@ import '../models/assigned_exercise.dart';
 import '../models/body_measurement.dart';
 import '../models/catalog_exercise.dart';
 import '../models/diet_meal.dart';
+import '../models/user_fitness_profile.dart';
+import 'program_generator_service.dart';
 
 /// Ders Notları (Flutter_10_Hafta.pdf ve sayfa_gecis_veritabani.rar) ile birebir uyumlu
 /// Firebase Authentication + Cloud Firestore veritabanı katmanı.
@@ -103,6 +105,8 @@ class FirebaseService {
     if (!isFirebaseActive) {
       AppStateData.currentUserName = name;
       AppStateData.currentUserEmail = email;
+      AppStateData.isOnboardingCompleted = false;
+      AppStateData.userProfile = null;
       return null;
     }
 
@@ -118,6 +122,8 @@ class FirebaseService {
 
       AppStateData.currentUserName = name;
       AppStateData.currentUserEmail = email;
+      AppStateData.isOnboardingCompleted = false;
+      AppStateData.userProfile = null;
 
       // 10. Hafta PDF 3.3.8: doc(id).set({...}) ile kullanıcı profil dokümanı oluşturma
       await _userDoc(kullanici.uid).set({
@@ -129,10 +135,11 @@ class FirebaseService {
         'gunlukKaloriHedefi': AppStateData.dailyCalorieGoal,
         'gunlukSuHedefi': AppStateData.dailyWaterGoal,
         'suSayaci': Map<String, int>.from(AppStateData.waterGlassesByDay),
+        'kurulumTamamlandi': false,
         'olusturulmaTarihi': DateTime.now().millisecondsSinceEpoch,
       });
 
-      await _seedInitialDataForNewUser(kullanici.uid);
+      await _seedCatalogForNewUser(kullanici.uid);
       return null;
     } on FirebaseAuthException catch (e) {
       return _turkceAuthHatasi(e.code);
@@ -270,6 +277,25 @@ class FirebaseService {
             }
           });
         }
+
+        AppStateData.isOnboardingCompleted =
+            (profileData['kurulumTamamlandi'] as bool?) ?? true;
+
+        final Map<String, dynamic>? profilMap =
+            profileData['profil'] as Map<String, dynamic>?;
+        if (profilMap != null) {
+          AppStateData.userProfile = UserFitnessProfile.fromMap(profilMap);
+        } else {
+          AppStateData.userProfile = null;
+        }
+
+        final Map<String, dynamic>? odakMap =
+            profileData['gunOdaklari'] as Map<String, dynamic>?;
+        if (odakMap != null) {
+          odakMap.forEach((key, value) {
+            AppStateData.dayFocusMap[key] = value.toString();
+          });
+        }
       }
 
       // Hareket Havuzu (QuerySnapshot)
@@ -288,7 +314,7 @@ class FirebaseService {
       // Haftalık / Günlük Antrenman Programı
       final QuerySnapshot<Map<String, dynamic>> assignedSnap =
           await userRef.collection('haftalik_program').get();
-      if (assignedSnap.docs.isNotEmpty) {
+      if (AppStateData.isOnboardingCompleted || assignedSnap.docs.isNotEmpty) {
         AppStateData.assignedExercises
           ..clear()
           ..addAll(
@@ -303,7 +329,7 @@ class FirebaseService {
           .collection('vucut_olcumleri')
           .orderBy('createdAtMs')
           .get();
-      if (measSnap.docs.isNotEmpty) {
+      if (AppStateData.isOnboardingCompleted || measSnap.docs.isNotEmpty) {
         AppStateData.bodyMeasurements
           ..clear()
           ..addAll(
@@ -318,7 +344,7 @@ class FirebaseService {
           .collection('diyet_ogunleri')
           .orderBy('createdAtMs')
           .get();
-      if (dietSnap.docs.isNotEmpty) {
+      if (AppStateData.isOnboardingCompleted || dietSnap.docs.isNotEmpty) {
         AppStateData.dietMeals
           ..clear()
           ..addAll(
@@ -332,27 +358,180 @@ class FirebaseService {
     }
   }
 
-  static Future<void> _seedInitialDataForNewUser(String uid) async {
+  static Future<void> _seedCatalogForNewUser(String uid) async {
     try {
       final userRef = _userDoc(uid);
+      AppStateData.catalogExercises
+        ..clear()
+        ..addAll(AppStateData.defaultCatalogCopy());
 
+      final WriteBatch batch = _db.batch();
       for (final CatalogExercise ex in AppStateData.catalogExercises) {
-        await userRef.collection('hareket_havuzu').doc(ex.id).set(ex.toMap());
+        batch.set(userRef.collection('hareket_havuzu').doc(ex.id), ex.toMap());
       }
-      for (final AssignedExercise item in AppStateData.assignedExercises) {
+      await batch.commit();
+    } catch (e) {
+      debugPrint('Hareket havuzu başlangıç verileri yazılırken hata: $e');
+    }
+  }
+
+  static Future<void> _clearSubcollection(
+    DocumentReference<Map<String, dynamic>> userRef,
+    String subcollection,
+  ) async {
+    final QuerySnapshot<Map<String, dynamic>> existing =
+        await userRef.collection(subcollection).get();
+    if (existing.docs.isEmpty) return;
+
+    final WriteBatch batch = _db.batch();
+    for (final doc in existing.docs) {
+      batch.delete(doc.reference);
+    }
+    await batch.commit();
+  }
+
+  /// Kişisel Program Kurulumu ekranında üretilen programı yerel state ve Firestore'a yazar.
+  static Future<void> applyGeneratedPlan(
+    GeneratedPlanResult plan, {
+    bool replaceMeasurements = true,
+  }) async {
+    AppStateData.userProfile = plan.profile;
+    AppStateData.isOnboardingCompleted = true;
+    AppStateData.dailyCalorieGoal = plan.dailyCalorieGoal;
+    AppStateData.dailyWaterGoal = plan.dailyWaterGoal;
+
+    plan.dayFocusMap.forEach((day, focus) {
+      AppStateData.dayFocusMap[day] = focus;
+    });
+
+    for (final String day in AppStateData.weekDays) {
+      AppStateData.waterGlassesByDay[day] = 0;
+    }
+
+    AppStateData.assignedExercises
+      ..clear()
+      ..addAll(plan.assignedExercises);
+
+    AppStateData.dietMeals
+      ..clear()
+      ..addAll(plan.dietMeals);
+
+    if (replaceMeasurements || AppStateData.bodyMeasurements.isEmpty) {
+      AppStateData.bodyMeasurements
+        ..clear()
+        ..add(plan.initialMeasurement);
+    } else {
+      AppStateData.bodyMeasurements.add(plan.initialMeasurement);
+    }
+
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+
+    try {
+      final userRef = _userDoc(uid);
+      await userRef.set(
+        {
+          'profil': plan.profile.toMap(),
+          'gunlukKaloriHedefi': plan.dailyCalorieGoal,
+          'gunlukSuHedefi': plan.dailyWaterGoal,
+          'gunOdaklari': AppStateData.dayFocusMap,
+          'suSayaci': AppStateData.waterGlassesByDay,
+          'bolgeler': List<String>.from(AppStateData.targetRegions),
+          'kurulumTamamlandi': true,
+        },
+        SetOptions(merge: true),
+      );
+
+      await _clearSubcollection(userRef, 'haftalik_program');
+      await _clearSubcollection(userRef, 'diyet_ogunleri');
+      if (replaceMeasurements) {
+        await _clearSubcollection(userRef, 'vucut_olcumleri');
+      }
+
+      final WriteBatch batch = _db.batch();
+      for (final AssignedExercise item in plan.assignedExercises) {
+        batch.set(
+          userRef.collection('haftalik_program').doc(item.id),
+          item.toMap(),
+        );
+      }
+      for (final DietMeal meal in plan.dietMeals) {
+        batch.set(
+          userRef.collection('diyet_ogunleri').doc(meal.id),
+          meal.toMap(),
+        );
+      }
+      batch.set(
+        userRef.collection('vucut_olcumleri').doc(plan.initialMeasurement.id),
+        plan.initialMeasurement.toMap(),
+      );
+      await batch.commit();
+    } catch (e) {
+      debugPrint('Oluşturulan plan Firestore\'a yazılırken hata: $e');
+    }
+  }
+
+  /// "Kendim Sıfırdan Oluşturacağım" seçildiğinde kullanıcının kendi listelerini boş başlatır.
+  static Future<void> applyEmptyPlan({UserFitnessProfile? profile}) async {
+    AppStateData.isOnboardingCompleted = true;
+    AppStateData.userProfile = profile;
+    AppStateData.dailyCalorieGoal =
+        profile != null ? ProgramGeneratorService.calculateDailyCalories(profile) : 2000;
+    AppStateData.dailyWaterGoal =
+        profile != null ? ProgramGeneratorService.calculateDailyWaterGlasses(profile.weightKg) : 8;
+
+    for (final String day in AppStateData.weekDays) {
+      AppStateData.dayFocusMap[day] = 'Antrenman / Dinlenme';
+      AppStateData.waterGlassesByDay[day] = 0;
+    }
+
+    AppStateData.assignedExercises.clear();
+    AppStateData.dietMeals.clear();
+
+    BodyMeasurement? initialMeasurement;
+    if (profile != null) {
+      initialMeasurement = BodyMeasurement.standard(
+        id: 'm_baslangic_${DateTime.now().millisecondsSinceEpoch}',
+        dateLabel: 'Başlangıç',
+        weight: profile.weightKg,
+      );
+      AppStateData.bodyMeasurements
+        ..clear()
+        ..add(initialMeasurement);
+    } else {
+      AppStateData.bodyMeasurements.clear();
+    }
+
+    final String? uid = currentUid;
+    if (!isFirebaseActive || uid == null) return;
+
+    try {
+      final userRef = _userDoc(uid);
+      await userRef.set(
+        {
+          if (profile != null) 'profil': profile.toMap(),
+          'gunlukKaloriHedefi': AppStateData.dailyCalorieGoal,
+          'gunlukSuHedefi': AppStateData.dailyWaterGoal,
+          'gunOdaklari': AppStateData.dayFocusMap,
+          'suSayaci': AppStateData.waterGlassesByDay,
+          'bolgeler': List<String>.from(AppStateData.targetRegions),
+          'kurulumTamamlandi': true,
+        },
+        SetOptions(merge: true),
+      );
+
+      await _clearSubcollection(userRef, 'haftalik_program');
+      await _clearSubcollection(userRef, 'diyet_ogunleri');
+      await _clearSubcollection(userRef, 'vucut_olcumleri');
+
+      if (initialMeasurement != null) {
         await userRef
-            .collection('haftalik_program')
-            .doc(item.id)
-            .set(item.toMap());
-      }
-      for (final BodyMeasurement m in AppStateData.bodyMeasurements) {
-        await userRef.collection('vucut_olcumleri').doc(m.id).set(m.toMap());
-      }
-      for (final DietMeal meal in AppStateData.dietMeals) {
-        await userRef.collection('diyet_ogunleri').doc(meal.id).set(meal.toMap());
+            .collection('vucut_olcumleri')
+            .doc(initialMeasurement.id)
+            .set(initialMeasurement.toMap());
       }
     } catch (e) {
-      debugPrint('Başlangıç verileri yazılırken hata: $e');
+      debugPrint('Boş plan Firestore\'a yazılırken hata: $e');
     }
   }
 
