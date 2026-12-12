@@ -58,7 +58,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
     if (_mode == 0) {
       authError = await FirebaseService.signIn(
-        email: email,
+        username: username,
         password: password,
       );
     } else if (_mode == 1) {
@@ -101,11 +101,16 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
 
-    if (name.isNotEmpty) {
-      AppStateData.currentUserName = name;
-    }
-    if (email.isNotEmpty) {
-      AppStateData.currentUserEmail = email;
+    if (_mode == 1) {
+      if (name.isNotEmpty) {
+        AppStateData.currentUserName = name;
+      }
+      if (username.isNotEmpty) {
+        AppStateData.currentUsername = username;
+      }
+      if (email.isNotEmpty) {
+        AppStateData.currentUserEmail = email;
+      }
     }
 
     if (_mode == 1 ||
@@ -157,8 +162,8 @@ class _AuthScreenState extends State<AuthScreen> {
       elemanlar.add(const SizedBox(height: 12));
     }
 
-    // Sadece kayıt modunda Kullanıcı Adı gösterilir
-    if (_mode == 1) {
+    // Giriş ve kayıt modlarında Kullanıcı Adı gösterilir
+    if (_mode == 0 || _mode == 1) {
       elemanlar.add(
         CustomTextField(
           controller: _usernameController,
@@ -166,8 +171,15 @@ class _AuthScreenState extends State<AuthScreen> {
           hintText: 'Kullanıcı adınız',
           prefixIcon: Icons.alternate_email,
           validator: (value) {
-            if (value == null || value.trim().isEmpty) {
+            final String text = value?.trim() ?? '';
+            if (text.isEmpty) {
               return 'Kullanıcı adı boş bırakılamaz.';
+            }
+            if (_mode == 1 && text.contains(' ')) {
+              return 'Kullanıcı adı boşluk içeremez.';
+            }
+            if (_mode == 1 && text.length < 3) {
+              return 'Kullanıcı adı en az 3 karakter olmalıdır.';
             }
             return null;
           },
@@ -189,27 +201,29 @@ class _AuthScreenState extends State<AuthScreen> {
       elemanlar.add(const SizedBox(height: 12));
     }
 
-    // Tüm modlarda E-posta gösterilir (Firebase Auth ile tam uyumlu)
-    elemanlar.add(
-      CustomTextField(
-        controller: _emailController,
-        labelText: 'E-posta',
-        hintText: 'ornek@mail.com',
-        prefixIcon: Icons.email_outlined,
-        keyboardType: TextInputType.emailAddress,
-        validator: (value) {
-          final String text = value?.trim() ?? '';
-          if (text.isEmpty) {
-            return 'E-posta alanı boş bırakılamaz.';
-          }
-          if (!(text.contains('@') && text.contains('.'))) {
-            return 'Geçerli bir e-posta adresi giriniz.';
-          }
-          return null;
-        },
-      ),
-    );
-    elemanlar.add(const SizedBox(height: 12));
+    // Kayıt ve şifre sıfırlama modlarında E-posta gösterilir
+    if (_mode == 1 || _mode == 2) {
+      elemanlar.add(
+        CustomTextField(
+          controller: _emailController,
+          labelText: 'E-posta',
+          hintText: 'ornek@mail.com',
+          prefixIcon: Icons.email_outlined,
+          keyboardType: TextInputType.emailAddress,
+          validator: (value) {
+            final String text = value?.trim() ?? '';
+            if (text.isEmpty) {
+              return 'E-posta alanı boş bırakılamaz.';
+            }
+            if (!(text.contains('@') && text.contains('.'))) {
+              return 'Geçerli bir e-posta adresi giriniz.';
+            }
+            return null;
+          },
+        ),
+      );
+      elemanlar.add(const SizedBox(height: 12));
+    }
 
     // Sadece kayıt modunda Telefon gösterilir
     if (_mode == 1) {

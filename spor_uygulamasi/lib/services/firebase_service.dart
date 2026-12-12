@@ -68,18 +68,71 @@ class FirebaseService {
   // ===========================================================================
   // 2. KİMLİK DOĞRULAMA (sayfa_gecis_veritabani/giris.dart & kayit.dart)
   // ===========================================================================
+  static String _normalizeUsername(String input) {
+    return input.trim().replaceAll('İ', 'i').toLowerCase();
+  }
+
+  static Future<QueryDocumentSnapshot<Map<String, dynamic>>?>
+      _findUserDocByUsername(String rawUsername) async {
+    final String trimmed = rawUsername.trim();
+    final String normalized = _normalizeUsername(trimmed);
+    if (normalized.isEmpty) return null;
+
+    final QuerySnapshot<Map<String, dynamic>> byNormalized = await _db
+        .collection('kullanicilar')
+        .where('kullaniciAdiKucuk', isEqualTo: normalized)
+        .limit(1)
+        .get();
+    if (byNormalized.docs.isNotEmpty) {
+      return byNormalized.docs.first;
+    }
+
+    // Eski hesaplarla geri uyumluluk (kullaniciAdiKucuk alani olmayan kayitlar)
+    final QuerySnapshot<Map<String, dynamic>> byExact = await _db
+        .collection('kullanicilar')
+        .where('kullaniciAdi', isEqualTo: trimmed)
+        .limit(1)
+        .get();
+    if (byExact.docs.isNotEmpty) {
+      return byExact.docs.first;
+    }
+
+    if (trimmed != normalized) {
+      final QuerySnapshot<Map<String, dynamic>> byLower = await _db
+          .collection('kullanicilar')
+          .where('kullaniciAdi', isEqualTo: normalized)
+          .limit(1)
+          .get();
+      if (byLower.docs.isNotEmpty) {
+        return byLower.docs.first;
+      }
+    }
+    return null;
+  }
+
   static Future<String?> signIn({
-    required String email,
+    required String username,
     required String password,
   }) async {
+    final String trimmedUsername = username.trim();
     if (!isFirebaseActive) {
-      AppStateData.currentUserEmail = email;
+      AppStateData.currentUsername = trimmedUsername;
       return null;
     }
 
     try {
+      final QueryDocumentSnapshot<Map<String, dynamic>>? userDoc =
+          await _findUserDocByUsername(trimmedUsername);
+      if (userDoc == null) {
+        return 'Bu kullanıcı adına kayıtlı hesap bulunamadı.';
+      }
+      final String? resolvedEmail = userDoc.data()['eposta'] as String?;
+      if (resolvedEmail == null || resolvedEmail.trim().isEmpty) {
+        return 'Bu kullanıcı adına bağlı e-posta bilgisi bulunamadı.';
+      }
+
       final UserCredential kimlik = await _auth.signInWithEmailAndPassword(
-        email: email,
+        email: resolvedEmail.trim(),
         password: password,
       );
       if (kimlik.user == null) {
@@ -89,6 +142,12 @@ class FirebaseService {
       return null;
     } on FirebaseAuthException catch (e) {
       return _turkceAuthHatasi(e.code);
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        return 'Kullanıcı adı sorgulanamadı. Firestore okuma izinlerini kontrol ediniz.';
+      }
+      debugPrint('Giriş Firestore hatası: $e');
+      return 'Giriş sırasında veritabanı hatası oluştu.';
     } catch (e) {
       debugPrint('Giriş hatası: $e');
       return 'Giriş sırasında beklenmeyen bir hata oluştu.';
@@ -102,8 +161,11 @@ class FirebaseService {
     required String phone,
     required String password,
   }) async {
+    final String trimmedUsername = username.trim();
+    final String normalizedUsername = _normalizeUsername(trimmedUsername);
     if (!isFirebaseActive) {
       AppStateData.currentUserName = name;
+      AppStateData.currentUsername = trimmedUsername;
       AppStateData.currentUserEmail = email;
       AppStateData.isOnboardingCompleted = false;
       AppStateData.userProfile = null;
@@ -111,6 +173,12 @@ class FirebaseService {
     }
 
     try {
+      final QueryDocumentSnapshot<Map<String, dynamic>>? existing =
+          await _findUserDocByUsername(trimmedUsername);
+      if (existing != null) {
+        return 'Bu kullanıcı adı zaten kullanılıyor.';
+      }
+
       final UserCredential kimlik = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
@@ -121,6 +189,7 @@ class FirebaseService {
       }
 
       AppStateData.currentUserName = name;
+      AppStateData.currentUsername = trimmedUsername;
       AppStateData.currentUserEmail = email;
       AppStateData.isOnboardingCompleted = false;
       AppStateData.userProfile = null;
@@ -128,7 +197,8 @@ class FirebaseService {
       // 10. Hafta PDF 3.3.8: doc(id).set({...}) ile kullanıcı profil dokümanı oluşturma
       await _userDoc(kullanici.uid).set({
         'adSoyad': name,
-        'kullaniciAdi': username,
+        'kullaniciAdi': trimmedUsername,
+        'kullaniciAdiKucuk': normalizedUsername,
         'eposta': email,
         'telefon': phone,
         'bolgeler': List<String>.from(AppStateData.targetRegions),
@@ -143,6 +213,9 @@ class FirebaseService {
       return null;
     } on FirebaseAuthException catch (e) {
       return _turkceAuthHatasi(e.code);
+    } on FirebaseException catch (e) {
+      debugPrint('Kayıt Firestore hatası: $e');
+      return 'Kayıt sırasında veritabanı hatası oluştu.';
     } catch (e) {
       debugPrint('Kayıt hatası: $e');
       return 'Kayıt sırasında beklenmeyen bir hata oluştu.';
@@ -216,9 +289,9 @@ class FirebaseService {
 
   static String _turkceAuthHatasi(String code) {
     if (code == 'user-not-found') {
-      return 'Bu e-posta adresine kayıtlı kullanıcı bulunamadı.';
+      return 'Bu kullanıcı adına kayıtlı kullanıcı bulunamadı.';
     } else if (code == 'wrong-password' || code == 'invalid-credential') {
-      return 'E-posta veya şifre hatalı.';
+      return 'Kullanıcı adı veya şifre hatalı.';
     } else if (code == 'email-already-in-use') {
       return 'Bu e-posta adresi zaten kullanımda.';
     } else if (code == 'weak-password') {
@@ -248,9 +321,19 @@ class FirebaseService {
 
       if (profileData != null) {
         final String? name = profileData['adSoyad'] as String?;
+        final String? username = profileData['kullaniciAdi'] as String?;
         final String? email = profileData['eposta'] as String?;
         if (name != null && name.isNotEmpty) {
           AppStateData.currentUserName = name;
+        }
+        if (username != null && username.isNotEmpty) {
+          AppStateData.currentUsername = username;
+          if (profileData['kullaniciAdiKucuk'] == null) {
+            await userRef.set(
+              {'kullaniciAdiKucuk': _normalizeUsername(username)},
+              SetOptions(merge: true),
+            );
+          }
         }
         if (email != null && email.isNotEmpty) {
           AppStateData.currentUserEmail = email;

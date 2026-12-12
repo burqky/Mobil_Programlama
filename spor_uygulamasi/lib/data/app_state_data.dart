@@ -7,8 +7,8 @@ import '../models/user_fitness_profile.dart';
 // Uygulama genelinde kullanılan başlangıç verileri
 class AppStateData {
   static String currentUserName = 'Ahmet Yılmaz';
+  static String currentUsername = 'ahmetyilmaz';
   static String currentUserEmail = 'ahmet@isparta.edu.tr';
-  static String currentStudentNo = '2211012045';
   static bool isOnboardingCompleted = true;
   static UserFitnessProfile? userProfile;
 
