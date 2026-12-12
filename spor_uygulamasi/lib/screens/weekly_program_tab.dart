@@ -149,39 +149,21 @@ class _WeeklyProgramTabState extends State<WeeklyProgramTab> {
           },
         ),
 
-        // Üst aksiyon butonları (4. Hafta PDF: OutlinedButton, ElevatedButton.icon; 10. Hafta PDF: pushNamed)
+        // Tek aksiyon butonu: seçili güne hareket ekle
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: () async {
-                    await Navigator.pushNamed(context, '/catalog');
-                    setState(() {});
-                  },
-                  child: const Text('Hareket Havuzu'),
-                ),
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: _openCatalogForDay,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Güne Hareket Ekle'),
-                ),
-              ),
-            ],
+              onPressed: _openCatalogForDay,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Güne Hareket Ekle'),
+            ),
           ),
         ),
 

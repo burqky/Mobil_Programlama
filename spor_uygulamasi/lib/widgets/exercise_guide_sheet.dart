@@ -5,13 +5,14 @@ import '../models/assigned_exercise.dart';
 import '../models/catalog_exercise.dart';
 import '../services/exercise_database_service.dart';
 
-/// Bir egzersize dokunulduğunda başlangıç/bitiş görsellerini döngüyle oynatarak
-/// animasyonlu yapılış rehberi, hedef kaslar ve adım adım talimatları gösteren pencere.
+/// Bir egzersize dokunulduğunda başlangıç/bitiş görsellerini GIF gibi döngüyle oynatarak
+/// hız ayarlı (0.5x, 1x, 2x) animasyonlu yapılış rehberi ve talimatları gösteren pencere.
 class ExerciseGuideSheet extends StatefulWidget {
   final CatalogExercise exercise;
   final AssignedExercise? assigned;
   final String? targetDay;
   final VoidCallback? onAddPressed;
+  final bool isAlreadyAdded;
 
   const ExerciseGuideSheet({
     super.key,
@@ -19,6 +20,7 @@ class ExerciseGuideSheet extends StatefulWidget {
     this.assigned,
     this.targetDay,
     this.onAddPressed,
+    this.isAlreadyAdded = false,
   });
 
   static Future<void> show(
@@ -27,6 +29,7 @@ class ExerciseGuideSheet extends StatefulWidget {
     AssignedExercise? assigned,
     String? targetDay,
     VoidCallback? onAddPressed,
+    bool isAlreadyAdded = false,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -41,6 +44,7 @@ class ExerciseGuideSheet extends StatefulWidget {
           assigned: assigned,
           targetDay: targetDay,
           onAddPressed: onAddPressed,
+          isAlreadyAdded: isAlreadyAdded,
         );
       },
     );
@@ -51,9 +55,13 @@ class ExerciseGuideSheet extends StatefulWidget {
 }
 
 class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
+  static const List<double> _speedOptions = [0.5, 1.0, 2.0];
+  static const List<String> _speedLabels = ['0.5x', '1x', '2x'];
+
   late CatalogExercise _exercise;
   int _frameIndex = 0;
   bool _isPlaying = true;
+  double _speed = 1.0;
   Timer? _timer;
 
   @override
@@ -79,7 +87,8 @@ class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
 
   void _startAnimationTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(milliseconds: 1100), (_) {
+    final int intervalMs = (900 / _speed).round();
+    _timer = Timer.periodic(Duration(milliseconds: intervalMs), (_) {
       if (!mounted || !_isPlaying || _exercise.images.length < 2) {
         return;
       }
@@ -101,14 +110,19 @@ class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
     });
   }
 
-  void _selectFrame(int index) {
+  void _setSpeed(double speed) {
     setState(() {
-      _isPlaying = false;
-      _frameIndex = index;
+      _speed = speed;
+      _isPlaying = true;
     });
+    _startAnimationTimer();
   }
 
-  Widget _buildBadge(String text, {Color bg = AppColors.primaryLight, Color fg = AppColors.primary}) {
+  Widget _buildBadge(
+    String text, {
+    Color bg = AppColors.primaryLight,
+    Color fg = AppColors.primary,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -152,7 +166,10 @@ class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
     return badges;
   }
 
-  List<Widget> _buildMuscleChips(List<String> muscles, {bool isPrimary = true}) {
+  List<Widget> _buildMuscleChips(
+    List<String> muscles, {
+    bool isPrimary = true,
+  }) {
     final List<Widget> chips = [];
     for (final String muscle in muscles) {
       chips.add(
@@ -164,6 +181,30 @@ class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
       );
     }
     return chips;
+  }
+
+  List<Widget> _buildSpeedButtons() {
+    final List<Widget> buttons = [];
+    for (int i = 0; i < _speedOptions.length; i++) {
+      final double opt = _speedOptions[i];
+      final bool isSelected = (_speed - opt).abs() < 0.01;
+      buttons.add(
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            backgroundColor: isSelected ? AppColors.primary : AppColors.surface,
+            foregroundColor: isSelected ? Colors.white : AppColors.textPrimary,
+            side: BorderSide(
+              color: isSelected ? AppColors.primary : AppColors.border,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 34),
+          ),
+          onPressed: () => _setSpeed(opt),
+          child: Text(_speedLabels[i]),
+        ),
+      );
+    }
+    return buttons;
   }
 
   List<Widget> _buildInstructionSteps() {
@@ -213,6 +254,23 @@ class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
     final int safeIndex = images.isEmpty ? 0 : (_frameIndex % images.length);
     final AssignedExercise? assigned = widget.assigned;
 
+    final List<Widget> animationControls = [];
+    if (images.length >= 2) {
+      animationControls.add(
+        OutlinedButton.icon(
+          onPressed: _togglePlayPause,
+          icon: Icon(
+            _isPlaying ? Icons.pause : Icons.play_arrow,
+            size: 18,
+          ),
+          label: Text(_isPlaying ? 'Duraklat' : 'Oynat'),
+        ),
+      );
+      for (final Widget speedBtn in _buildSpeedButtons()) {
+        animationControls.add(speedBtn);
+      }
+    }
+
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
@@ -256,7 +314,7 @@ class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Animasyonlu Görsel Oynatıcı Kartı
+                    // Kesintisiz GIF Tarzı Görsel Oynatıcı Kartı
                     Container(
                       width: double.infinity,
                       height: 220,
@@ -287,51 +345,48 @@ class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
                                 ],
                               ),
                             )
-                          : AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 350),
-                              child: Image.network(
-                                ExerciseDatabaseService.imageUrl(
-                                  images[safeIndex],
-                                ),
-                                key: ValueKey<String>(images[safeIndex]),
-                                fit: BoxFit.contain,
-                                width: double.infinity,
-                                height: double.infinity,
-                                loadingBuilder: (context, child, progress) {
-                                  if (progress == null) return child;
-                                  return const Center(
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                    ),
-                                  );
-                                },
-                                errorBuilder: (context, error, stackTrace) {
-                                  return const Center(
-                                    child: Padding(
-                                      padding: EdgeInsets.all(16),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.fitness_center,
-                                            size: 42,
-                                            color: AppColors.primary,
-                                          ),
-                                          SizedBox(height: 8),
-                                          Text(
-                                            'Önizleme yüklenemedi (internet bağlantınızı kontrol edin)',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              color: AppColors.textSecondary,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
+                          : Image.network(
+                              ExerciseDatabaseService.imageUrl(
+                                images[safeIndex],
                               ),
+                              gaplessPlayback: true,
+                              fit: BoxFit.contain,
+                              width: double.infinity,
+                              height: double.infinity,
+                              loadingBuilder: (context, child, progress) {
+                                if (progress == null) return child;
+                                return const Center(
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                  ),
+                                );
+                              },
+                              errorBuilder: (context, error, stackTrace) {
+                                return const Center(
+                                  child: Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.fitness_center,
+                                          size: 42,
+                                          color: AppColors.primary,
+                                        ),
+                                        SizedBox(height: 8),
+                                        Text(
+                                          'Önizleme yüklenemedi (internet bağlantınızı kontrol edin)',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: AppColors.textSecondary,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                     ),
 
@@ -341,40 +396,7 @@ class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
                         spacing: 8,
                         runSpacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: _togglePlayPause,
-                            icon: Icon(
-                              _isPlaying ? Icons.pause : Icons.play_arrow,
-                              size: 18,
-                            ),
-                            label: Text(_isPlaying ? 'Duraklat' : 'Oynat'),
-                          ),
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: safeIndex == 0
-                                  ? AppColors.primary
-                                  : AppColors.surface,
-                              foregroundColor: safeIndex == 0
-                                  ? Colors.white
-                                  : AppColors.textPrimary,
-                            ),
-                            onPressed: () => _selectFrame(0),
-                            child: const Text('1. Başlangıç'),
-                          ),
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: safeIndex == 1
-                                  ? AppColors.primary
-                                  : AppColors.surface,
-                              foregroundColor: safeIndex == 1
-                                  ? Colors.white
-                                  : AppColors.textPrimary,
-                            ),
-                            onPressed: () => _selectFrame(1),
-                            child: const Text('2. Bitiş'),
-                          ),
-                        ],
+                        children: animationControls,
                       ),
                     ],
 
@@ -489,24 +511,46 @@ class _ExerciseGuideSheetState extends State<ExerciseGuideSheet> {
                       const SizedBox(height: 12),
                       SizedBox(
                         width: double.infinity,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(context);
-                            widget.onAddPressed!();
-                          },
-                          icon: const Icon(Icons.add),
-                          label: Text(
-                            widget.targetDay != null
-                                ? '${widget.targetDay} Gününe Ekle'
-                                : 'Programa Ekle',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ),
+                        child: widget.isAlreadyAdded
+                            ? ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 13,
+                                  ),
+                                ),
+                                onPressed: null,
+                                icon: const Icon(Icons.check_circle_outline),
+                                label: Text(
+                                  widget.targetDay != null
+                                      ? '${widget.targetDay} Gününde Ekli'
+                                      : 'Programda Ekli',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              )
+                            : ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 13,
+                                  ),
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                  widget.onAddPressed!();
+                                },
+                                icon: const Icon(Icons.add),
+                                label: Text(
+                                  widget.targetDay != null
+                                      ? '${widget.targetDay} Gününe Ekle'
+                                      : 'Programa Ekle',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
                       ),
                     ],
                   ],

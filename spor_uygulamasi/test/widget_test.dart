@@ -306,10 +306,11 @@ void main() {
     await tester.tap(find.text('Giriş Yap'));
     await tester.pumpAndSettle();
 
-    // Haftalık Program sekmesi: Güne Hareket Ekle -> aranabilir Hareket Havuzu
+    // Haftalık Program sekmesi: tek buton (Güne Hareket Ekle), tek seferde 1 ekleme ve tekrar ekleme engeli
     await tester.tap(find.text('Haftalık'));
     await tester.pumpAndSettle();
     expect(find.text('Haftalık Program'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Hareket Havuzu'), findsNothing);
 
     await tester.tap(find.text('Güne Hareket Ekle'));
     await tester.pumpAndSettle();
@@ -318,17 +319,38 @@ void main() {
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Hareket Ara'),
-      'bench',
+      'Squat',
     );
     await tester.pumpAndSettle();
-    expect(find.text('Bench Press'), findsWidgets);
+    expect(find.text('Squat'), findsWidgets);
     await tester.tap(find.byIcon(Icons.add_circle_outline).first);
     await tester.pumpAndSettle();
+
+    // Tek hareket eklenince otomatik olarak Haftalık Program'a dönmeli
+    expect(find.text('Haftalık Program'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Squat'),
+      150,
+      scrollable: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
+    expect(find.text('Squat'), findsOneWidget);
+
+    // Aynı hareket tekrar açıldığında ekli olarak görünmeli
+    await tester.tap(find.text('Güne Hareket Ekle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Hareket Ara'),
+      'Squat',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle), findsWidgets);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // Hareket Havuzu ekranı: kullanıcı ekleme/bölge yönetimi yok, animasyon rehberi var
-    await tester.tap(find.text('Hareket Havuzu'));
+    // AppBar üzerinden Hareket Havuzu ekranı: kullanıcı ekleme yok, hız ayarlı GIF animasyonu var
+    await tester.tap(find.byTooltip('Hareket Havuzu'));
     await tester.pumpAndSettle();
     expect(find.text('Hareket Havuzu'), findsOneWidget);
     expect(find.text('Bölgeler'), findsNothing);
@@ -351,10 +373,15 @@ void main() {
 
     expect(find.text('Nasıl Yapılır?'), findsOneWidget);
     expect(find.text('Duraklat'), findsOneWidget);
-    expect(find.text('1. Başlangıç'), findsOneWidget);
-    expect(find.text('2. Bitiş'), findsOneWidget);
+    expect(find.text('0.5x'), findsOneWidget);
+    expect(find.text('1x'), findsOneWidget);
+    expect(find.text('2x'), findsOneWidget);
+    expect(find.text('1. Başlangıç'), findsNothing);
+    expect(find.text('2. Bitiş'), findsNothing);
     expect(find.text('Programa Ekle'), findsOneWidget);
 
+    await tester.tap(find.text('2x'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Kapat'));
     await tester.pumpAndSettle();
     await tester.pageBack();
@@ -731,6 +758,14 @@ void main() {
       expect(find.textContaining('4 Set x 10 Tekrar'), findsOneWidget);
       expect(find.text('Nasıl Yapılır?'), findsOneWidget);
       expect(find.text('Duraklat'), findsOneWidget);
+      expect(find.text('0.5x'), findsOneWidget);
+      expect(find.text('1x'), findsOneWidget);
+      expect(find.text('2x'), findsOneWidget);
+      expect(find.text('1. Başlangıç'), findsNothing);
+      expect(find.text('2. Bitiş'), findsNothing);
+
+      await tester.tap(find.text('2x'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Duraklat'));
       await tester.pumpAndSettle();
       expect(find.text('Oynat'), findsOneWidget);

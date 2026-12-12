@@ -51,7 +51,29 @@ class _CatalogScreenState extends State<CatalogScreen> {
     super.dispose();
   }
 
+  bool _isExerciseInDay(CatalogExercise exercise, String day) {
+    for (final AssignedExercise item in AppStateData.assignedExercises) {
+      if (item.day == day && item.exercise.id == exercise.id) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   void _addExerciseToDay(CatalogExercise exercise, String day) {
+    if (_isExerciseInDay(exercise, day)) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text('${exercise.name} zaten $day gününde ekli.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      return;
+    }
+
     final AssignedExercise newItem = AssignedExercise.fromCatalog(
       id: 'asg_${DateTime.now().millisecondsSinceEpoch}',
       exercise: exercise,
@@ -76,6 +98,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ),
         ),
       );
+
+    if (widget.targetDay != null) {
+      Navigator.pop(context, true);
+    }
   }
 
   // 5. Hafta PDF Syf 21-27: SimpleDialog ile gün seçerek programa ekleme
@@ -264,6 +290,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               final String equipText = item.equipment.isNotEmpty
                                   ? ' • ${item.equipment}'
                                   : '';
+                              final bool alreadyInTargetDay =
+                                  widget.targetDay != null &&
+                                      _isExerciseInDay(item, widget.targetDay!);
 
                               return Card(
                                 margin: const EdgeInsets.only(bottom: 8),
@@ -273,6 +302,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                       context,
                                       exercise: item,
                                       targetDay: widget.targetDay,
+                                      isAlreadyAdded: alreadyInTargetDay,
                                       onAddPressed: () =>
                                           _handleAddPressed(item),
                                     );
@@ -301,12 +331,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                     ),
                                   ),
                                   trailing: IconButton(
-                                    tooltip: widget.targetDay != null
-                                        ? '${widget.targetDay} gününe ekle'
-                                        : 'Programa ekle',
-                                    icon: const Icon(
-                                      Icons.add_circle_outline,
-                                      color: AppColors.primary,
+                                    tooltip: alreadyInTargetDay
+                                        ? '${widget.targetDay} gününde ekli'
+                                        : (widget.targetDay != null
+                                            ? '${widget.targetDay} gününe ekle'
+                                            : 'Programa ekle'),
+                                    icon: Icon(
+                                      alreadyInTargetDay
+                                          ? Icons.check_circle
+                                          : Icons.add_circle_outline,
+                                      color: alreadyInTargetDay
+                                          ? AppColors.success
+                                          : AppColors.primary,
                                     ),
                                     onPressed: () => _handleAddPressed(item),
                                   ),
